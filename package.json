@@ -1,0 +1,51 @@
+{
+    "name": "atoms-demo",
+    "version": "0.1.0",
+    "private": true,
+    "engines": {
+        "node": ">=24"
+    },
+    "scripts": {
+        "dev": "next dev",
+        "build": "next build --webpack",
+        "start": "next start --hostname 0.0.0.0",
+        "typecheck": "tsc --noEmit",
+        "lint": "eslint .",
+        "test": "vitest --run",
+        "test:watch": "vitest",
+        "db:generate": "drizzle-kit generate",
+        "db:migrate": "node --import tsx src/server/db/migrate.ts",
+        "db:studio": "drizzle-kit studio"
+    },
+    "dependencies": {
+        "@anthropic-ai/sdk": "latest",
+        "@codesandbox/sandpack-react": "latest",
+        "@radix-ui/react-dialog": "latest",
+        "@radix-ui/react-tabs": "latest",
+        "better-sqlite3": "latest",
+        "drizzle-orm": "latest",
+        "motion": "latest",
+        "next": "latest",
+        "openai": "latest",
+        "pino": "latest",
+        "react": "latest",
+        "react-dom": "latest",
+        "zod": "latest",
+        "zustand": "latest"
+    },
+    "devDependencies": {
+        "@tailwindcss/postcss": "latest",
+        "@types/better-sqlite3": "latest",
+        "@types/node": "latest",
+        "@types/react": "latest",
+        "@types/react-dom": "latest",
+        "drizzle-kit": "latest",
+        "eslint": "9.39.1",
+        "eslint-config-next": "latest",
+        "playwright": "latest",
+        "tailwindcss": "latest",
+        "tsx": "latest",
+        "typescript": "5.9.3",
+        "vitest": "latest"
+    }
+}

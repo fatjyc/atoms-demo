@@ -1,0 +1,9 @@
+allowBuilds:
+  better-sqlite3: true
+  es5-ext: true
+  esbuild: true
+  sharp: true
+  tldjs: false
+  unrs-resolver: true
+minimumReleaseAgeExclude:
+  - rulesync@8.27.0

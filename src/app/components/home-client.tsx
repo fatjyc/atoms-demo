@@ -1,0 +1,166 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+
+type Workspace = { id: string; displayName: string };
+type User = { id: string; email: string; displayName: string };
+type Project = { id: string; name: string; initialPrompt: string; updatedAt: string };
+
+interface BootstrapData {
+    user: User | null;
+    workspace: Workspace | null;
+    projects: Project[];
+}
+
+const examples = [
+    "创建一个个人阅读管理应用，包含搜索、状态筛选和每周阅读进度。",
+    "设计一个帮助自由职业者管理现金流和待收款项的财务工作台。",
+    "制作一个独立咖啡店发现工具，可以收藏店铺并记录想尝试的咖啡。"
+];
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+    const response = await fetch(url, {
+        ...init,
+        headers: { "content-type": "application/json", ...init?.headers }
+    });
+    const body = (await response.json()) as T & { error?: string };
+    if (!response.ok) throw new Error(body.error ?? "请求失败");
+    return body;
+}
+
+export function HomeClient() {
+    const router = useRouter();
+    const [data, setData] = useState<BootstrapData | null>(null);
+    const [authMode, setAuthMode] = useState<"login" | "register">("register");
+    const [displayName, setDisplayName] = useState("");
+    const [email, setEmail] = useState("");
+    const [password, setPassword] = useState("");
+    const [prompt, setPrompt] = useState("");
+    const [mode, setMode] = useState<"quick" | "team">("team");
+    const [error, setError] = useState("");
+    const [busy, setBusy] = useState(false);
+
+    useEffect(() => {
+        requestJson<BootstrapData>("/api/bootstrap").then(setData).catch((reason: Error) => setError(reason.message));
+    }, []);
+
+    async function authenticate(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setBusy(true);
+        setError("");
+        try {
+            await requestJson<{ user: User; workspace?: Workspace }>(`/api/auth/${authMode}`, {
+                method: "POST",
+                body: JSON.stringify(authMode === "register" ? { displayName, email, password } : { email, password })
+            });
+            const refreshed = await requestJson<BootstrapData>("/api/bootstrap");
+            setData(refreshed);
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : "认证失败");
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function logout() {
+        await requestJson<{ loggedOut: boolean }>("/api/auth/logout", { method: "POST" });
+        setData({ user: null, workspace: null, projects: [] });
+        setPassword("");
+    }
+
+    async function submitProject(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setBusy(true);
+        setError("");
+        try {
+            const result = await requestJson<{ project: Project }>("/api/projects", {
+                method: "POST",
+                body: JSON.stringify({ prompt, mode })
+            });
+            router.push(`/projects/${result.project.id}?mode=${mode}`);
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : "项目创建失败");
+            setBusy(false);
+        }
+    }
+
+    if (!data) {
+        return <main className="home-shell grid min-h-screen place-items-center font-mono text-xs tracking-[0.16em]">正在打开工作室…</main>;
+    }
+
+    if (!data.user || !data.workspace) {
+        return (
+            <main className="home-shell grid min-h-screen place-items-center px-5 py-12">
+                <section className="auth-shell">
+                <div className="auth-brand"><span className="atom-mark" aria-hidden="true" />Atoms Demo</div>
+                <form className="onboarding-panel" onSubmit={authenticate}>
+                    <span className="eyebrow">ATOMS DEMO / 用户系统</span>
+                    <h1>{authMode === "register" ? <>创建账号。<br />开始构建。</> : <>欢迎回来。<br />继续构建。</>}</h1>
+                    <p>{authMode === "register" ? "注册后，你的项目、Agent Run 和版本历史会保存在个人工作空间中。" : "登录后继续访问你的项目和完整版本历史。"}</p>
+                    <div className="auth-switch" aria-label="登录或注册">
+                        <button type="button" className={authMode === "register" ? "active" : ""} onClick={() => { setAuthMode("register"); setError(""); }}>注册</button>
+                        <button type="button" className={authMode === "login" ? "active" : ""} onClick={() => { setAuthMode("login"); setError(""); }}>登录</button>
+                    </div>
+                    {authMode === "register" ? <><label htmlFor="display-name">你的名称</label><input className="auth-input" id="display-name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="例如：Jiong" autoFocus /></> : null}
+                    <label htmlFor="email">邮箱</label>
+                    <input className="auth-input" id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoFocus={authMode === "login"} />
+                    <label htmlFor="password">密码</label>
+                    <input className="auth-input" id="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="至少 8 个字符" />
+                    <button className="auth-submit" disabled={busy || !email.trim() || password.length < 8 || (authMode === "register" && !displayName.trim())}>{busy ? "处理中" : authMode === "register" ? "创建账号并进入 →" : "登录工作室 →"}</button>
+                    {error ? <p className="form-error">{error}</p> : null}
+                </form>
+                <aside className="auth-notes" aria-label="产品能力">
+                    <span>01</span><p>多个专业 Agent 协作完成产品规划、架构、构建与验证。</p>
+                    <span>02</span><p>每次运行、产物和版本均持久化在你的个人工作空间。</p>
+                    <span>03</span><p>真实编译诊断会驱动 QA 与有限次数的自动修复。</p>
+                </aside>
+                </section>
+            </main>
+        );
+    }
+
+    return (
+        <main className="home-shell">
+            <header className="home-header">
+                <Link className="brand" href="/"><span className="atom-mark" aria-hidden="true" />Atoms Demo</Link>
+                <p><i />Agent 系统待命</p>
+                <button className="account-button" onClick={() => logout().catch((reason: Error) => setError(reason.message))}>{data.user.displayName} · 退出</button>
+            </header>
+            <section className="home-layout">
+                <div className="home-hero">
+                    <span className="eyebrow">AGENT 应用工作室 / 01</span>
+                    <h1>描述产品。<br /><em>看它成为现实。</em></h1>
+                    <p className="hero-copy">Planner、Architect、Builder 和 QA 将需求转化为经过验证、可以继续迭代的 React 应用。</p>
+                    <form className="prompt-panel" onSubmit={submitProject}>
+                        <label htmlFor="project-prompt">你想构建什么？</label>
+                        <textarea id="project-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="描述目标用户、核心流程和希望呈现的视觉感受…" rows={5} />
+                        <div className="prompt-options">
+                            <div className="mode-switch" aria-label="Agent 模式">
+                                <button className={mode === "quick" ? "active" : ""} onClick={() => setMode("quick")} type="button">快速模式</button>
+                                <button className={mode === "team" ? "active" : ""} onClick={() => setMode("team")} type="button">团队模式</button>
+                            </div>
+                            <button className="submit-project" disabled={busy || prompt.trim().length < 12}>{busy ? "正在创建" : "组建 Agent 团队 ↗"}</button>
+                        </div>
+                        {error ? <p className="form-error">{error}</p> : null}
+                    </form>
+                    <div className="examples">
+                        <span>示例需求</span>
+                        {examples.map((example) => <button type="button" key={example} onClick={() => setPrompt(example)}>{example}</button>)}
+                    </div>
+                </div>
+                <aside className="recent-projects">
+                    <div className="aside-heading"><span>最近项目</span><strong>{data.projects.length.toString().padStart(2, "0")}</strong></div>
+                    {data.projects.length ? data.projects.map((project, index) => (
+                        <button key={project.id} onClick={() => router.push(`/projects/${project.id}`)}>
+                            <span>{String(index + 1).padStart(2, "0")}</span>
+                            <strong>{project.name}</strong>
+                            <small>{project.initialPrompt}</small>
+                        </button>
+                    )) : <div className="no-projects"><span>还没有项目</span><p>第一个完成的 Agent Run 会出现在这里。</p></div>}
+                </aside>
+            </section>
+        </main>
+    );
+}
