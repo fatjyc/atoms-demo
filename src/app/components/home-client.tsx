@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { authFieldSchemas } from "@/shared/schemas/auth";
 
 type Workspace = { id: string; displayName: string };
 type User = { id: string; email: string; displayName: string };
@@ -19,6 +20,11 @@ const examples = [
     "设计一个帮助自由职业者管理现金流和待收款项的财务工作台。",
     "制作一个独立咖啡店发现工具，可以收藏店铺并记录想尝试的咖啡。"
 ];
+
+function fieldError(schema: { safeParse: (value: string) => { success: boolean; error?: { issues: { message: string }[] } } }, value: string) {
+    const result = schema.safeParse(value);
+    return result.success ? "" : result.error?.issues[0]?.message ?? "输入不合法";
+}
 
 class RequestError extends Error {
     constructor(message: string, readonly status: number) {
@@ -43,11 +49,17 @@ export function HomeClient() {
     const [displayName, setDisplayName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [authTouched, setAuthTouched] = useState({ displayName: false, email: false, password: false });
     const [prompt, setPrompt] = useState("");
     const [mode, setMode] = useState<"quick" | "team">("team");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const [deletingProjectId, setDeletingProjectId] = useState<string>();
+
+    const displayNameError = fieldError(authFieldSchemas.displayName, displayName);
+    const emailError = fieldError(authFieldSchemas.email, email);
+    const passwordError = fieldError(authFieldSchemas.password, password);
+    const authIsValid = !emailError && !passwordError && (authMode === "login" || !displayNameError);
 
     const loadBootstrap = useCallback(() => {
         setError("");
@@ -60,6 +72,8 @@ export function HomeClient() {
 
     async function authenticate(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        setAuthTouched({ displayName: authMode === "register", email: true, password: true });
+        if (!authIsValid) return;
         setBusy(true);
         setError("");
         try {
@@ -144,15 +158,17 @@ export function HomeClient() {
                     <h1>{authMode === "register" ? <>创建账号。<br />开始构建。</> : <>欢迎回来。<br />继续构建。</>}</h1>
                     <p>{authMode === "register" ? "注册后，你的项目、Agent Run 和版本历史会保存在个人工作空间中。" : "登录后继续访问你的项目和完整版本历史。"}</p>
                     <div className="auth-switch" aria-label="登录或注册">
-                        <button type="button" aria-pressed={authMode === "register"} className={authMode === "register" ? "active" : ""} onClick={() => { setAuthMode("register"); setError(""); }}>注册</button>
-                        <button type="button" aria-pressed={authMode === "login"} className={authMode === "login" ? "active" : ""} onClick={() => { setAuthMode("login"); setError(""); }}>登录</button>
+                        <button type="button" aria-pressed={authMode === "register"} className={authMode === "register" ? "active" : ""} onClick={() => { setAuthMode("register"); setAuthTouched({ displayName: false, email: false, password: false }); setError(""); }}>注册</button>
+                        <button type="button" aria-pressed={authMode === "login"} className={authMode === "login" ? "active" : ""} onClick={() => { setAuthMode("login"); setAuthTouched({ displayName: false, email: false, password: false }); setError(""); }}>登录</button>
                     </div>
-                    {authMode === "register" ? <><label htmlFor="display-name">你的名称</label><input className="auth-input" id="display-name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="例如：Jiong" autoFocus /></> : null}
+                    {authMode === "register" ? <><label htmlFor="display-name">你的名称</label><input className={`auth-input${authTouched.displayName && displayNameError ? " invalid" : ""}`} id="display-name" value={displayName} onChange={(event) => { setDisplayName(event.target.value); setAuthTouched((current) => ({ ...current, displayName: true })); }} onBlur={() => setAuthTouched((current) => ({ ...current, displayName: true }))} placeholder="例如：Jiong" aria-invalid={authTouched.displayName && Boolean(displayNameError)} aria-describedby={authTouched.displayName && displayNameError ? "display-name-error" : undefined} autoFocus />{authTouched.displayName && displayNameError ? <p className="field-error" id="display-name-error" role="alert">{displayNameError}</p> : null}</> : null}
                     <label htmlFor="email">邮箱</label>
-                    <input className="auth-input" id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoFocus={authMode === "login"} />
+                    <input className={`auth-input${authTouched.email && emailError ? " invalid" : ""}`} id="email" type="email" value={email} onChange={(event) => { setEmail(event.target.value); setAuthTouched((current) => ({ ...current, email: true })); }} onBlur={() => setAuthTouched((current) => ({ ...current, email: true }))} placeholder="you@example.com" aria-invalid={authTouched.email && Boolean(emailError)} aria-describedby={authTouched.email && emailError ? "email-error" : undefined} autoFocus={authMode === "login"} />
+                    {authTouched.email && emailError ? <p className="field-error" id="email-error" role="alert">{emailError}</p> : null}
                     <label htmlFor="password">密码</label>
-                    <input className="auth-input" id="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="至少 8 个字符" />
-                    <button className="auth-submit" disabled={busy || !email.trim() || password.length < 8 || (authMode === "register" && !displayName.trim())}>{busy ? "处理中" : authMode === "register" ? "创建账号并进入 →" : "登录工作室 →"}</button>
+                    <input className={`auth-input${authTouched.password && passwordError ? " invalid" : ""}`} id="password" type="password" value={password} onChange={(event) => { setPassword(event.target.value); setAuthTouched((current) => ({ ...current, password: true })); }} onBlur={() => setAuthTouched((current) => ({ ...current, password: true }))} placeholder="至少 8 个字符" aria-invalid={authTouched.password && Boolean(passwordError)} aria-describedby={authTouched.password && passwordError ? "password-error" : undefined} />
+                    {authTouched.password && passwordError ? <p className="field-error" id="password-error" role="alert">{passwordError}</p> : null}
+                    <button className="auth-submit" disabled={busy || !authIsValid}>{busy ? "处理中" : authMode === "register" ? "创建账号并进入 →" : "登录工作室 →"}</button>
                     {error ? <p className="form-error" role="alert">{error}</p> : null}
                 </form>
                 <aside className="auth-notes" aria-label="产品能力">

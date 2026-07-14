@@ -495,6 +495,23 @@ textarea:focus-visible {
     border-color: var(--foreground);
 }
 
+.auth-input.invalid {
+    border-color: #a53b2b;
+    background: #fff8f5;
+}
+
+.auth-input.invalid:focus {
+    border-color: #a53b2b;
+    box-shadow: 0 0 0 3px rgb(165 59 43 / 10%);
+}
+
+.field-error {
+    margin: 6px 3px -8px;
+    color: #a53b2b;
+    font-size: 10px;
+    line-height: 1.4;
+}
+
 .auth-submit {
     width: 100%;
     margin-top: 24px;
