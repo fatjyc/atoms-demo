@@ -15,7 +15,7 @@ interface PatchSetRecord {
     changes: Array<{
         path: string;
         operation: "replace" | "create" | "delete";
-        content?: string;
+        content?: string | null;
     }>;
 }
 
@@ -113,10 +113,12 @@ export function validatePatchSetAgainstFiles<T extends PatchSetRecord>(patchSet:
         if ((change.operation === "replace" || change.operation === "delete") && !existingPaths.has(change.path)) {
             issues.push(`${change.operation} 操作的文件不存在：${change.path}`);
         }
-        if ((change.operation === "create" || change.operation === "replace") && change.content === undefined) {
+        if ((change.operation === "create" || change.operation === "replace") && typeof change.content !== "string") {
             issues.push(`${change.operation} 操作必须提供文件内容：${change.path}`);
         }
-        if (change.operation === "delete" && change.content !== undefined) issues.push(`delete 操作不能提供文件内容：${change.path}`);
+        if (change.operation === "delete" && change.content !== undefined && change.content !== null) {
+            issues.push(`delete 操作不能提供文件内容：${change.path}`);
+        }
     }
 
     if (issues.length) throw new FileProtocolError(issues);

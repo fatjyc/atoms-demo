@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | TypeScript | `pnpm typecheck` | 通过 |
 | ESLint | `pnpm lint` | 通过 |
-| 单元与集成 | `pnpm test` | 通过，7 个文件、33 个测试 |
+| 单元与集成 | `pnpm test` | 通过，9 个文件、39 个测试 |
 | 生产构建 | `pnpm build` | 通过 |
 | 浏览器 E2E | `pnpm test:e2e` | 通过，22 个流程 |
 | 导出项目构建 | 临时全新目录执行 `npm install && npm run build` | 通过 |
@@ -21,6 +21,7 @@
 | 容器健康与权限 | `/api/health`、容器 `id` | 通过，健康状态正常，非 Root UID 1001 |
 | Compose 持久化 | 保留命名卷并 `--force-recreate` | 通过，用户、项目、Run、Artifact、Snapshot、Share 均保留 |
 | 公开 HTTPS | `https://atoms.43-167-6-245.sslip.io` | 通过，TLS、健康检查和公网核心流程正常 |
+| 真实模型 Smoke | OpenAI / gpt-5.4 / 快速模式 | 通过，Builder、Validation、QA、Snapshot 和真实交互完成 |
 
 ## 浏览器覆盖
 

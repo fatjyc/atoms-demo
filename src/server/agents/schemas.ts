@@ -52,7 +52,7 @@ export const qaReportSchema = z.object({
         z.object({
             category: z.enum(["contract", "compile", "runtime", "requirement"]),
             severity: z.enum(["blocking", "non-blocking"]),
-            file: z.string().optional(),
+            file: z.string().nullable().describe("相关文件路径；没有明确文件时为 null"),
             diagnosis: z.string(),
             expectedFix: z.string()
         })
@@ -78,7 +78,7 @@ export const patchSetSchema = z.object({
         z.object({
             path: z.string(),
             operation: z.enum(["replace", "create", "delete"]),
-            content: z.string().optional()
+            content: z.string().nullable().describe("create/replace 的完整文件内容；delete 时为 null")
         })
     ).max(24),
     summary: z.string()

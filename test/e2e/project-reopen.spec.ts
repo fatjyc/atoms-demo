@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { register, uniqueAccount, waitForRunCompletion } from "./helpers";
+import { register, uniqueAccount, waitForPreviewReady, waitForRunCompletion } from "./helpers";
 
 test.setTimeout(120_000);
 
@@ -39,6 +39,7 @@ test("活动 Run 刷新后恢复，并可从首页重新打开完整项目状态
 
     await expect(page.getByText("v1 · 当前", { exact: true })).toBeVisible();
     await expect(page.getByText("已完成", { exact: true })).toBeVisible();
+    await waitForPreviewReady(page);
     await page.getByRole("button", { name: "产物" }).click();
     await expect(page.getByRole("button", { name: /生成文件/ })).toBeVisible();
 });

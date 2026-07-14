@@ -77,6 +77,7 @@ function mockValue(task: GenerateObjectRequest<unknown>["task"], prompt: string,
                 issues: (validation.diagnostics ?? []).map((item) => ({
                     category: "compile",
                     severity: "blocking",
+                    file: null,
                     diagnosis: item.message,
                     expectedFix: "根据编译诊断修改相关文件"
                 }))

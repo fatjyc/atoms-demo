@@ -28,7 +28,7 @@ function applyPatchSet(fileSet: FileSet, patchSet: PatchSet): FileSet {
     const files = new Map(fileSet.files.map((file) => [file.path, file.content]));
     for (const change of patchSet.changes) {
         if (change.operation === "delete") files.delete(change.path);
-        else if (change.content !== undefined) files.set(change.path, change.content);
+        else if (typeof change.content === "string") files.set(change.path, change.content);
     }
     return validateGeneratedFileSet({
         ...fileSet,
