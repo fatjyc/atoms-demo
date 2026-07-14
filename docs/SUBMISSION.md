@@ -30,7 +30,7 @@ Atoms Demo 是一个透明、可验证、可自我修复的 Agent 应用生成�
 - 已完成四档响应式、基础可访问性、33 个单元/集成测试和 22 个浏览器流程。
 - 已完成 Next.js 生产构建和导出项目独立构建验证。
 - 已完成 Docker 镜像、自动迁移、健康检查、非 Root 运行和命名卷重建持久化验证。
-- 已创建公开 GitHub 源码仓库；待完成公开 HTTPS 部署和真实 Provider Smoke。
+- 已创建 GitHub 源码仓库；提交前由维护者确认访问权限为 `Public`。待完成公开 HTTPS 部署和真实 Provider Smoke。
 
 ## 推荐评审流程
 
