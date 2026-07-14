@@ -63,13 +63,17 @@ COOKIE_SECURE=false
 AI_PROVIDER=openai
 OPENAI_API_KEY=<部署时注入>
 OPENAI_MODEL=<可用的结构化输出模型>
+OPENAI_BASE_URL=<可选的 OpenAI 兼容网关地址>
 ```
 
 ```dotenv
 AI_PROVIDER=anthropic
 ANTHROPIC_API_KEY=<部署时注入>
 ANTHROPIC_MODEL=<可用的结构化输出模型>
+ANTHROPIC_BASE_URL=<可选的 Anthropic 兼容网关地址>
 ```
+
+如果多个 Provider 共用同一代理，可配置 `AI_BASE_URL`；同时兼容通用变量名 `BASE_URL`。厂商专用变量优先级更高，全部留空时使用 SDK 官方默认地址。
 
 密钥只存在于服务端环境变量中，不会写入数据库、日志、公开分享或生成应用。
 

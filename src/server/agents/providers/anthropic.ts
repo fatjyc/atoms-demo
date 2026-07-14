@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { resolveProviderBaseUrl } from "./base-url";
 import { buildProviderPrompt } from "./prompt";
 import type { GenerateObjectRequest, ModelProvider, ModelResult } from "./types";
 
@@ -8,10 +9,13 @@ export class AnthropicProvider implements ModelProvider {
     readonly model: string;
     private readonly client: Anthropic;
 
-    constructor(apiKey = process.env.ANTHROPIC_API_KEY, model = process.env.ANTHROPIC_MODEL) {
+    constructor(apiKey = process.env.ANTHROPIC_API_KEY, model = process.env.ANTHROPIC_MODEL, baseURL?: string) {
         if (!apiKey) throw new Error("缺少 ANTHROPIC_API_KEY");
         if (!model) throw new Error("缺少 ANTHROPIC_MODEL");
-        this.client = new Anthropic({ apiKey });
+        this.client = new Anthropic({
+            apiKey,
+            baseURL: resolveProviderBaseUrl(baseURL, process.env.ANTHROPIC_BASE_URL, process.env.AI_BASE_URL, process.env.BASE_URL)
+        });
         this.model = model;
     }
 

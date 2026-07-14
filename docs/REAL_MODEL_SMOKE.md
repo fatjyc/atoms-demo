@@ -10,6 +10,7 @@
 AI_PROVIDER=openai
 OPENAI_API_KEY=仅保存在部署环境
 OPENAI_MODEL=实际模型名称
+OPENAI_BASE_URL=可选的兼容网关地址
 ```
 
 或：
@@ -18,6 +19,7 @@ OPENAI_MODEL=实际模型名称
 AI_PROVIDER=anthropic
 ANTHROPIC_API_KEY=仅保存在部署环境
 ANTHROPIC_MODEL=实际模型名称
+ANTHROPIC_BASE_URL=可选的兼容网关地址
 ```
 
 ## 测试需求

@@ -32,9 +32,10 @@ DATABASE_PATH=/app/data/atoms-demo.db
 COOKIE_SECURE=true
 PUBLIC_APP_URL=https://你的公开域名
 AI_PROVIDER=mock|openai|anthropic
+AI_BASE_URL=https://可选的统一模型网关
 ```
 
-选择 OpenAI 或 Anthropic 时必须填写对应 API Key 和模型名称。公开评审地址不应要求访问者提供密钥。
+选择 OpenAI 或 Anthropic 时必须填写对应 API Key 和模型名称。可使用 `OPENAI_BASE_URL` 或 `ANTHROPIC_BASE_URL` 配置厂商专用网关，也可使用共享的 `AI_BASE_URL` 或兼容别名 `BASE_URL`。优先级为厂商专用变量、`AI_BASE_URL`、`BASE_URL`、SDK 官方默认地址。公开评审地址不应要求访问者提供密钥。
 
 `PUBLIC_APP_URL` 用于在反向代理后生成正确的公开分享地址。应用默认使用 `mock`，无需模型密钥。选择 `openai` 或 `anthropic` 后，Provider 会在创建 Run 时校验对应密钥和模型配置；不支持的 `AI_PROVIDER` 会返回明确错误。密钥只通过服务端环境变量注入，不写入镜像、数据库或仓库。
 
