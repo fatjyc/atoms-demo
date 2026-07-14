@@ -2,6 +2,8 @@
 
 Atoms Demo 是一个透明、可验证、可自我修复的 AI Agent 应用生成平台。用户描述产品需求后，系统通过 Planner、Architect、Builder、QA 与 Repair Agent 生成结构化产物、多文件 React 应用和可交互预览，并以不可变 Snapshot 支持迭代、差异检查、恢复、ZIP 导出和公开分享。
 
+在线 Demo：https://atoms.43-167-6-245.sslip.io
+
 ## 已实现能力
 
 - 邮箱密码注册、登录、退出、30 天服务端 Session 与个人 Workspace 隔离。

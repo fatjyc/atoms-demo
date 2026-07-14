@@ -9,8 +9,18 @@ export interface GeneratedFile {
 }
 
 function DiagnosticsObserver({ onStatus, onValidation }: { onStatus: (status: string) => void; onValidation?: (result: { valid: boolean; stage: "compile"; diagnostics: Array<{ severity: "error"; message: string }> }) => void }) {
-    const { sandpack } = useSandpack();
+    const { sandpack, listen } = useSandpack();
     const submitted = useRef(false);
+
+    useEffect(() => listen((message) => {
+        if (message.type !== "done" || message.compilatonError !== false) return;
+        onStatus("预览已就绪");
+        if (!submitted.current && onValidation) {
+            submitted.current = true;
+            onValidation({ valid: true, stage: "compile", diagnostics: [] });
+        }
+    }), [listen, onStatus, onValidation]);
+
     useEffect(() => {
         if (sandpack.error) {
             onStatus(`编译错误：${sandpack.error.message}`);

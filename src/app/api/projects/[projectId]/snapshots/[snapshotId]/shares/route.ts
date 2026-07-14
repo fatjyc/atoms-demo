@@ -7,9 +7,12 @@ import { getWorkspaceId } from "@/server/workspace-session";
 export const runtime = "nodejs";
 
 function shareView(request: Request, share: ReturnType<typeof createSnapshotShare>) {
+    const publicOrigin = process.env.PUBLIC_APP_URL?.trim()
+        ? new URL(process.env.PUBLIC_APP_URL).origin
+        : new URL(request.url).origin;
     return {
         id: share.id,
-        url: new URL(`/share/${share.token}`, request.url).toString(),
+        url: new URL(`/share/${share.token}`, publicOrigin).toString(),
         createdAt: share.createdAt,
         revokedAt: share.revokedAt
     };

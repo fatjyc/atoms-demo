@@ -20,6 +20,7 @@
 | Docker 镜像 | `docker compose build app` | 通过，多阶段 Standalone 镜像 |
 | 容器健康与权限 | `/api/health`、容器 `id` | 通过，健康状态正常，非 Root UID 1001 |
 | Compose 持久化 | 保留命名卷并 `--force-recreate` | 通过，用户、项目、Run、Artifact、Snapshot、Share 均保留 |
+| 公开 HTTPS | `https://atoms.43-167-6-245.sslip.io` | 通过，TLS、健康检查和公网核心流程正常 |
 
 ## 浏览器覆盖
 
