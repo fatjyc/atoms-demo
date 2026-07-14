@@ -30,11 +30,13 @@ test("代码文件、设备尺寸、刷新和独立预览均绑定当前 Snapsho
     await expect(page.getByRole("complementary", { name: "生成文件列表" })).toBeVisible();
     const stageHeight = (await page.locator(".sandpack-stage").boundingBox())!.height;
     const codeHeight = (await page.locator(".generated-code-workspace").boundingBox())!.height;
-    const editorHeight = (await page.locator(".atoms-code-editor > .sp-stack").boundingBox())!.height;
+    await expect(page.locator(".monaco-code-editor .monaco-editor")).toBeVisible({ timeout: 15_000 });
+    const editorHeight = (await page.locator(".monaco-code-editor").boundingBox())!.height;
     expect(Math.abs(stageHeight - codeHeight)).toBeLessThanOrEqual(2);
-    expect(editorHeight).toBeGreaterThanOrEqual(codeHeight - 2);
+    expect(editorHeight).toBeGreaterThanOrEqual(codeHeight - 40);
     await page.getByRole("button", { name: "/styles.css" }).click();
     await expect(page.getByRole("button", { name: "/styles.css" })).toHaveClass(/active/);
+    await expect(page.getByRole("region", { name: "只读源码 /styles.css" })).toBeVisible();
 
     await page.getByRole("button", { name: "预览" }).click();
     const popupPromise = page.waitForEvent("popup");

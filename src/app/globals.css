@@ -1007,6 +1007,15 @@ textarea:focus-visible {
     border-right: 1px solid #303632;
 }
 
+.generated-file-list > span {
+    display: block;
+    padding: 7px 9px 10px;
+    color: #68736c;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 8px;
+    letter-spacing: 0.12em;
+}
+
 .generated-file-list button {
     display: block;
     overflow: hidden;
@@ -1024,19 +1033,66 @@ textarea:focus-visible {
     cursor: pointer;
 }
 
-.atoms-code-editor .sp-code-editor,
-.atoms-code-editor .sp-cm {
-    height: 100% !important;
-    min-height: 0 !important;
-}
-
 .generated-file-list button.active {
     background: #29312c;
     color: var(--accent);
 }
 
-.atoms-code-editor {
+.monaco-editor-shell {
+    display: grid;
+    height: 100%;
+    min-height: 0;
+    grid-template-rows: 38px minmax(0, 1fr);
     min-width: 0;
+    overflow: hidden;
+    background: #fbfbf7;
+}
+
+.monaco-editor-shell > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-width: 0;
+    padding: 0 14px;
+    border-bottom: 1px solid #e2e5df;
+    background: #f5f6f1;
+}
+
+.monaco-editor-shell > header code {
+    overflow: hidden;
+    color: #39443d;
+    font-size: 9px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.monaco-editor-shell > header span {
+    flex: none;
+    color: #89918b;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 8px;
+    text-transform: uppercase;
+}
+
+.monaco-code-editor,
+.monaco-diff-editor {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+}
+
+.monaco-loading {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    min-height: 300px;
+    place-items: center;
+    background: #fbfbf7;
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 9px;
+    letter-spacing: 0.08em;
 }
 
 .standalone-preview {
@@ -1563,7 +1619,8 @@ textarea:focus-visible {
 
 .text-diff-panel {
     min-width: 0;
-    overflow: auto;
+    min-height: 0;
+    overflow: hidden;
 }
 
 .text-diff-panel pre {
@@ -1580,6 +1637,11 @@ textarea:focus-visible {
     border-bottom: 1px solid var(--line);
     background: #fff5cd;
     padding: 10px 16px;
+}
+
+.text-diff-panel:has(.diff-note) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
 }
 
 @keyframes agent-pulse {
@@ -1685,6 +1747,7 @@ textarea:focus-visible {
 
     .snapshot-diff-view {
         grid-template-columns: 1fr;
+        grid-template-rows: auto minmax(480px, 1fr);
     }
 
     .snapshot-change-list {

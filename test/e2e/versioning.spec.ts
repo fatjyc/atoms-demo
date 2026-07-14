@@ -32,7 +32,7 @@ test("迭代、历史预览、Diff、恢复和刷新保持不可变版本", asyn
 
     await page.getByRole("button", { name: "变更" }).click();
     await page.getByRole("button", { name: /App\.tsx/ }).click();
-    await expect(page.locator(".text-diff-panel pre")).toContainText("App.tsx");
+    await expect(page.locator(".monaco-diff-editor .monaco-diff-editor")).toBeVisible({ timeout: 15_000 });
 
     await page.getByRole("button", { name: "恢复为新版本" }).click();
     await expect(page.getByRole("button", { name: /v3 · 当前/ })).toBeVisible();

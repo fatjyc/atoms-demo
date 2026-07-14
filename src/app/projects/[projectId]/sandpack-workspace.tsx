@@ -1,7 +1,13 @@
 "use client";
 
-import { SandpackCodeEditor, SandpackLayout, SandpackPreview, SandpackProvider, useSandpack } from "@codesandbox/sandpack-react";
+import { SandpackLayout, SandpackPreview, SandpackProvider, useSandpack } from "@codesandbox/sandpack-react";
+import dynamic from "next/dynamic";
 import { useEffect, useRef } from "react";
+
+const MonacoCodeWorkspace = dynamic(() => import("./monaco-viewers").then((module) => module.MonacoCodeWorkspace), {
+    ssr: false,
+    loading: () => <div className="monaco-loading">正在加载代码编辑器…</div>
+});
 
 export interface GeneratedFile {
     path: string;
@@ -39,29 +45,6 @@ function DiagnosticsObserver({ onStatus, onValidation }: { onStatus: (status: st
     return null;
 }
 
-function CodeWorkspace({ files }: { files: GeneratedFile[] }) {
-    const { sandpack } = useSandpack();
-    return (
-        <div className="generated-code-workspace">
-            <aside className="generated-file-list" aria-label="生成文件列表">
-                {files.map((file) => (
-                    <button
-                        type="button"
-                        className={sandpack.activeFile === file.path ? "active" : ""}
-                        key={file.path}
-                        onClick={() => sandpack.setActiveFile(file.path)}
-                    >
-                        {file.path}
-                    </button>
-                ))}
-            </aside>
-            <SandpackLayout className="atoms-sandpack atoms-code-editor">
-                <SandpackCodeEditor showLineNumbers wrapContent readOnly />
-            </SandpackLayout>
-        </div>
-    );
-}
-
 export function SandpackWorkspace({ files, view, viewport, onStatus, onValidation }: { files: GeneratedFile[]; view: "preview" | "code"; viewport: "desktop" | "tablet" | "mobile"; onStatus: (status: string) => void; onValidation?: (result: { valid: boolean; stage: "compile"; diagnostics: Array<{ severity: "error"; message: string }> }) => void }) {
     const sandpackFiles = Object.fromEntries(files.map((file) => [file.path, { code: file.content, readOnly: true }]));
     return (
@@ -78,7 +61,7 @@ export function SandpackWorkspace({ files, view, viewport, onStatus, onValidatio
                         <SandpackPreview showOpenInCodeSandbox={false} showRefreshButton />
                     </SandpackLayout>
                 ) : (
-                    <CodeWorkspace files={files} />
+                    <MonacoCodeWorkspace files={files} />
                 )}
             </div>
         </SandpackProvider>

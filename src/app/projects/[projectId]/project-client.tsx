@@ -1,9 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SandpackWorkspace, type GeneratedFile } from "./sandpack-workspace";
 import { ArtifactContent } from "./artifact-content";
+
+const MonacoDiffViewer = dynamic(() => import("./monaco-viewers").then((module) => module.MonacoDiffViewer), {
+    ssr: false,
+    loading: () => <div className="monaco-loading">正在加载差异编辑器…</div>
+});
 
 type AgentName = "planner" | "architect" | "builder" | "qa";
 type AgentStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
@@ -132,7 +138,7 @@ export function ProjectClient({ project, mode, initialFiles, initialSnapshots, i
     const [viewport, setViewport] = useState<"desktop" | "tablet" | "mobile">("desktop");
     const [previewRevision, setPreviewRevision] = useState(0);
     const [selectedChangePath, setSelectedChangePath] = useState<string>();
-    const [textDiff, setTextDiff] = useState<{ diff: string; truncated: boolean; reason?: string }>();
+    const [textDiff, setTextDiff] = useState<{ diff: string; original: string; modified: string; truncated: boolean; reason?: string }>();
     const [diffLoading, setDiffLoading] = useState(false);
     const [exportingSnapshotId, setExportingSnapshotId] = useState<string>();
     const [exportMessage, setExportMessage] = useState("");
@@ -354,9 +360,9 @@ export function ProjectClient({ project, mode, initialFiles, initialSnapshots, i
         setTextDiff(undefined);
         try {
             const response = await fetch(`/api/projects/${project.id}/snapshots/${selectedSnapshotId}/diff?path=${encodeURIComponent(path)}`);
-            const body = await response.json() as { diff?: string; truncated?: boolean; reason?: string; error?: string };
+            const body = await response.json() as { diff?: string; original?: string; modified?: string; truncated?: boolean; reason?: string; error?: string };
             if (!response.ok) throw new Error(body.error ?? "无法读取文件差异");
-            setTextDiff({ diff: body.diff ?? "", truncated: Boolean(body.truncated), reason: body.reason });
+            setTextDiff({ diff: body.diff ?? "", original: body.original ?? "", modified: body.modified ?? "", truncated: Boolean(body.truncated), reason: body.reason });
         } catch (reason) {
             setError(reason instanceof Error ? reason.message : "无法读取文件差异");
         } finally {
@@ -501,7 +507,7 @@ export function ProjectClient({ project, mode, initialFiles, initialSnapshots, i
                                 {diffLoading ? <p>正在生成文本差异…</p> : textDiff ? (
                                     <>
                                         {textDiff.reason ? <p className="diff-note">{textDiff.reason}</p> : null}
-                                        {textDiff.diff ? <pre>{textDiff.diff}</pre> : <p>此文件不提供文本差异。</p>}
+                                        {textDiff.diff && selectedChangePath ? <MonacoDiffViewer path={selectedChangePath} original={textDiff.original} modified={textDiff.modified} /> : <p>此文件不提供文本差异。</p>}
                                     </>
                                 ) : <p>选择一个变更文件，查看与父版本之间的文本差异。</p>}
                             </div>

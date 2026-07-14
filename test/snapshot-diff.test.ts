@@ -43,6 +43,8 @@ describe("Snapshot 文件差异", () => {
         expect(result.change.status).toBe("modified");
         expect(result.diff).toContain("-const title = '旧版';");
         expect(result.diff).toContain("+const title = '新版';");
+        expect(result.original).toBe("const title = '旧版';\n");
+        expect(result.modified).toBe("const title = '新版';\n");
         expect(result.truncated).toBe(false);
     });
 

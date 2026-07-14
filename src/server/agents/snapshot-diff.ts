@@ -44,7 +44,7 @@ export function createSnapshotTextDiff(snapshot: Snapshot, parent: Snapshot | un
     const previous = fileMap(parent).get(path) ?? "";
     const inputBytes = Buffer.byteLength(current) + Buffer.byteLength(previous);
     if (inputBytes > MAX_DIFF_INPUT_BYTES) {
-        return { change, diff: "", truncated: true, reason: "文件内容过大，已省略文本差异" };
+        return { change, diff: "", original: "", modified: "", truncated: true, reason: "文件内容过大，已省略文本差异" };
     }
 
     const patch = createTwoFilesPatch(
@@ -60,6 +60,8 @@ export function createSnapshotTextDiff(snapshot: Snapshot, parent: Snapshot | un
     return {
         change,
         diff: truncated ? `${patch.slice(0, MAX_DIFF_OUTPUT_CHARS)}\n... 差异内容已截断 ...\n` : patch,
+        original: previous,
+        modified: current,
         truncated,
         reason: truncated ? "差异内容超过展示上限" : undefined
     };
