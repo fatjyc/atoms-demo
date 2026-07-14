@@ -2,8 +2,22 @@ import type { ModelProvider, GenerateObjectRequest, ModelResult } from "./types"
 
 const titleFromPrompt = (prompt: string) => prompt.replace(/[。！？.!?]/g, " ").trim().split(/\s+/).slice(0, 8).join(" ");
 
+type MockScenario = "default" | "repair" | "repair-second" | "repair-exhausted" | "invalid-patch" | "slow" | "invalid";
+
+function mockScenario(prompt: string): MockScenario {
+    if (prompt.includes("[mock:invalid]")) return "invalid";
+    if (prompt.includes("[mock:invalid-patch]")) return "invalid-patch";
+    if (prompt.includes("[mock:repair-exhausted]")) return "repair-exhausted";
+    if (prompt.includes("[mock:repair-second]")) return "repair-second";
+    if (prompt.includes("[mock:repair]")) return "repair";
+    if (prompt.includes("[mock:slow]")) return "slow";
+    return "default";
+}
+
 function mockValue(task: GenerateObjectRequest<unknown>["task"], prompt: string, context: unknown): unknown {
     const title = titleFromPrompt(prompt) || "新应用";
+    const scenario = mockScenario(prompt);
+    if (scenario === "invalid") return {};
     if (task === "planner") {
         return {
             name: title,
@@ -37,11 +51,12 @@ function mockValue(task: GenerateObjectRequest<unknown>["task"], prompt: string,
         };
     }
     if (task === "builder") {
+        const brokenImport = ["repair", "repair-second", "repair-exhausted", "invalid-patch"].includes(scenario) ? 'import "./missing";\n' : "";
         return {
             files: [
                 {
                     path: "/App.tsx",
-                    content: `import { useState } from "react";\nimport "./styles.css";\n\nexport default function App() {\n  const [complete, setComplete] = useState(false);\n  return <main><span>ATOMS DEMO GENERATED</span><h1>${title}</h1><p>${prompt}</p><button onClick={() => setComplete(!complete)}>{complete ? "已完成" : "标记完成"}</button></main>;\n}`
+                    content: `${brokenImport}import { useState } from "react";\nimport "./styles.css";\n\nexport default function App() {\n  const [complete, setComplete] = useState(false);\n  return <main><span>ATOMS DEMO GENERATED</span><h1>${title}</h1><p>${prompt}</p><button onClick={() => setComplete(!complete)}>{complete ? "已完成" : "标记完成"}</button></main>;\n}`
                 },
                 {
                     path: "/styles.css",
@@ -70,9 +85,17 @@ function mockValue(task: GenerateObjectRequest<unknown>["task"], prompt: string,
         return { verdict: "approve", summary: "文件协议和核心交互满足当前验收标准", issues: [] };
     }
     const fileSet = (context as { fileSet?: { files?: Array<{ path: string; content: string }> } } | undefined)?.fileSet;
+    const attempt = (context as { attempt?: number } | undefined)?.attempt ?? 1;
+    if (scenario === "invalid-patch") {
+        return { changes: [{ path: "/../escape.ts", operation: "create", content: "export {}" }], summary: "返回无效补丁以验证安全边界" };
+    }
     return {
-        changes: (fileSet?.files ?? []).map((file) => ({ path: file.path, operation: "replace", content: file.content.replace(/from\s+["']\.\/missing["']/, 'from "react"') })),
-        summary: "根据编译诊断生成最小文件替换"
+        changes: (fileSet?.files ?? []).map((file) => ({
+            path: file.path,
+            operation: "replace",
+            content: scenario === "repair-exhausted" || (scenario === "repair-second" && attempt === 1) ? file.content : file.content.replace('import "./missing";\n', "")
+        })),
+        summary: scenario === "repair-exhausted" ? "保留错误以验证修复次数上限" : "根据编译诊断生成最小文件替换"
     };
 }
 
@@ -81,7 +104,8 @@ export class MockProvider implements ModelProvider {
     readonly model = "atoms-demo-mock-v1";
 
     async generateObject<T>(request: GenerateObjectRequest<T>): Promise<ModelResult<T>> {
-        await new Promise((resolve) => setTimeout(resolve, 350));
+        const delay = mockScenario(request.prompt) === "slow" ? 2_000 : 350;
+        await new Promise((resolve) => setTimeout(resolve, delay));
         return {
             data: request.schema.parse(mockValue(request.task, request.prompt, request.context)),
             provider: this.name,

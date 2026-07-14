@@ -1,256 +1,119 @@
-# 架构基线
+# Atoms Demo 系统架构
 
-本文档记录当前已经确认的技术架构。最终云主机可以在上线阶段确定，不阻塞工程实现。
+## 架构目标
 
-## 已确认决策
+Atoms Demo 的核心不是“展示一段模型输出”，而是让每次生成都具备可追踪状态、可验证文件、可恢复版本和可安全交付结果。数据库是唯一可信状态源，SSE 只负责传递已持久化事件。
 
-- 数据库：SQLite 全环境统一使用。
-- ORM：Drizzle ORM。
-- 部署：Docker Compose。
-- 持久化：Docker 命名数据卷挂载 `/app/data`。
-- 运行方式：单应用实例，未来需要水平扩展时再迁移 PostgreSQL。
-- 模型架构：统一 `ModelProvider` 接口。
-- 模型实现：OpenAI Provider、Anthropic Provider 和 Mock Provider。
-- Provider 选择：通过服务端环境变量配置，Agent 协议不依赖厂商 SDK 类型。
-- 生成应用范围：前端 React + TypeScript 多文件应用。
-- 生成应用运行环境：Sandpack React/Vite Sandbox。
-- 验证闭环：Sandpack 诊断信息回传 QA 与 Repair Agent。
-- 宿主应用：Next.js + TypeScript。
-- 样式系统：Tailwind CSS + CSS Variables。
-- 用户系统：邮箱密码注册登录，服务端 Session + HttpOnly Cookie。
-- 密码存储：Node.js `scrypt` + 独立随机 Salt。
-
-## 技术栈
-
-| 关注点 | 已确认方案 |
-| --- | --- |
-| 全栈框架 | Next.js + TypeScript |
-| UI | React、Tailwind CSS、少量无障碍基础组件 |
-| 数据校验 | Zod |
-| 模型接入 | ModelProvider + OpenAI、Anthropic、Mock 实现 |
-| 实时事件 | 基于持久化事件的 Server-Sent Events |
-| 生成应用运行环境 | Sandpack React/Vite Sandbox |
-| 数据持久化 | SQLite + Drizzle ORM |
-| 部署 | Docker Compose + SQLite 持久化数据卷 |
-| 测试 | Vitest + Playwright |
-
-## 选择理由
-
-- Next.js 可以在一个 TypeScript 仓库中完成 UI、API、事件流和服务端模型调用。
-- Docker Compose 提供可复现的常驻 Node 环境，适合长时间 Agent 任务、SSE 和自动修复循环。
-- Sandpack 可以运行生成的前端代码，同时避免开放任意服务端执行能力。
-- SQLite 不依赖外部数据库服务，适合本次单实例挑战 Demo，并可通过数据卷可靠持久化。
-- Drizzle ORM 类型清晰、迁移轻量，也为未来迁移 PostgreSQL 保留空间。
-- SSE 符合单向 Agent 事件流需求，比 WebSocket 更容易实现和恢复。
-- Zod 将模型输出转换为明确的应用协议。
-
-## 运行边界
-
-### 可信宿主应用
-
-- 存储项目和 Agent 产物。
-- 调用配置的模型 Provider。
-- 验证 Schema 和状态转换规则。
-- 应用文件补丁。
-- 永远不执行任意生成的服务端代码。
-
-### 不可信生成应用
-
-- 运行在 Sandpack 浏览器环境中。
-- 只接收生成的前端文件。
-- 无法访问模型密钥、数据库凭证、宿主 Cookie 和父页面 DOM。
-- 只能使用依赖白名单中的包。
-
-## SQLite 运行约束
-
-- 数据库文件统一保存在 `/app/data/atoms-demo.db`。
-- 开发环境和部署环境使用同一种数据库，避免环境差异。
-- 启动时执行 `PRAGMA journal_mode = WAL`。
-- 启动时执行 `PRAGMA foreign_keys = ON`。
-- 配置 `busy_timeout`，避免短时间写锁直接导致请求失败。
-- Agent 状态转换、Artifact 写入和事件写入使用事务。
-- JSON Agent 产物以文本形式保存，并在应用层通过 Zod 校验。
-- 应用以单实例方式运行，不允许多个容器同时写入同一个 SQLite 文件。
-
-## 持久化模型
-
-### `users`
-
-- `id`
-- `email`
-- `password_hash`
-- `display_name`
-- `created_at`
-
-### `sessions`
-
-- `id`
-- `user_id`
-- `token_hash`
-- `expires_at`
-- `created_at`
-
-### `workspaces`
-
-- `id`
-- `user_id`
-- `display_name`
-- `created_at`
-
-### `projects`
-
-- `id`
-- `workspace_id`
-- `name`
-- `initial_prompt`
-- `current_snapshot_id`
-- `created_at`
-- `updated_at`
-
-### `runs`
-
-- `id`
-- `project_id`
-- `mode`
-- `request`
-- `status`
-- `model`
-- `started_at`
-- `finished_at`
-
-### `run_steps`
-
-- `id`
-- `run_id`
-- `agent`
-- `sequence`
-- `status`
-- `started_at`
-- `finished_at`
-- `error_message`
-
-### `artifacts`
-
-- `id`
-- `run_step_id`
-- `kind`
-- `content_json`
-- `created_at`
-
-### `snapshots`
-
-- `id`
-- `project_id`
-- `run_id`
-- `parent_snapshot_id`
-- `version_number`
-- `summary`
-- `files_json`
-- `created_at`
-
-### `run_events`
-
-- `id`
-- `run_id`
-- `sequence`
-- `event_type`
-- `payload_json`
-- `created_at`
-
-## 事件传递
-
-1. Agent 编排服务首先持久化运行事件。
-2. SSE 接口读取客户端最后一个序号之后的事件。
-3. 浏览器根据事件更新 Agent 任务栏和产物面板。
-4. 客户端重连时从最后一个已接收事件继续。
-5. 数据库始终是状态来源，事件流本身不是状态存储。
-
-## 自动修复循环
+## 系统分层
 
 ```text
-生成 FileSet
-    -> 文件协议校验
-    -> Sandpack 编译与运行结果
-    -> QAReport
-    -> 存在阻塞问题时生成 PatchSet
-    -> 重新验证
+浏览器
+  ├─ 注册 / 项目首页
+  ├─ Agent 工作台
+  ├─ Sandpack 隔离预览
+  ├─ Snapshot Diff / 导出 / 分享
+  └─ 公开只读分享页
+        │
+Next.js Node Runtime
+  ├─ Workspace 鉴权 API
+  ├─ Agent Orchestrator
+  ├─ Validation / QA / Repair
+  ├─ Snapshot / Diff / ZIP / Share 服务
+  └─ SSE 事件流
+        │
+SQLite + Drizzle
+  ├─ 用户与 Session
+  ├─ 项目、Run、Step、Artifact、Event
+  ├─ Snapshot 版本链
+  └─ Snapshot Share
 ```
 
-当验证成功、已修复两次、用户取消运行，或 Agent 持续生成无法校验的输出时，循环结束。
+## 主要技术决策
 
-## 模型可靠性
+| 关注点 | 当前方案 | 取舍 |
+| --- | --- | --- |
+| 宿主应用 | Next.js + React + TypeScript | 单仓库覆盖界面、API、SSE 和模型调用 |
+| 状态来源 | SQLite + Drizzle | 适合单实例 Demo，部署简单且可持久化 |
+| Agent 输出 | Zod 结构化对象 | 失败可明确终止，避免把任意文本当作应用状态 |
+| 实时更新 | 持久化事件 + SSE | 支持序号重放和刷新恢复 |
+| 生成运行环境 | Sandpack React/Vite | 安全、快速，但不执行生成的服务端代码 |
+| 版本模型 | 不可变 Snapshot | 历史预览、恢复、导出和分享语义稳定 |
+| 自动化 | Vitest + Playwright | Mock Provider 保证确定性，真实模型单独 Smoke |
 
-- 除代码文件外，所有 Agent 产物都使用结构化 JSON。
-- 所有响应通过校验后才能成为持久化应用状态。
-- 结构化输出不合法时，携带校验反馈重试一次。
-- Agent Prompt 在源码中进行版本管理。
-- 测试和离线 UI 开发使用确定性的 Mock Provider。
-- 控制生成文件规模，并严格限制依赖范围。
+## Agent 编排
 
-## 模型 Provider 配置
+快速模式创建 Builder、QA Step；团队模式按顺序创建 Planner、Architect、Builder、QA Step。每个状态转换先在事务中写入数据库，再向 SSE 客户端可见。
 
 ```text
-AI_PROVIDER=openai | anthropic | mock
-OPENAI_API_KEY=
-OPENAI_MODEL=
-ANTHROPIC_API_KEY=
-ANTHROPIC_MODEL=
+queued
+  -> running
+  -> validating
+      -> completed
+      -> repairing -> validating（最多两次）
+      -> failed
+
+任意活动状态 -> cancelled
 ```
 
-- 编排层只依赖 `ModelProvider` 接口。
-- Provider 负责将统一请求转换为各厂商 SDK 调用。
-- Provider 返回统一的文本、结构化数据、Token 使用量和错误类型。
-- Prompt、Zod Schema、Agent 状态机和持久化模型不引用厂商专用类型。
-- 生产环境一次运行只选择一个 Provider，首版不在同一次流程中混用多个模型厂商。
+Run 记录 Provider、模型、父 Snapshot、Token、开始/结束时间和终态。Step、Artifact 与 Event 在同一关键事务中提交；事件序号在 Run 内单调递增。
+
+## 生成文件协议
+
+- 路径必须以 `/` 开头并通过 POSIX 规范化，禁止 `..`、反斜杠和空字符。
+- 支持 `.ts`、`.tsx`、`.js`、`.jsx`、`.css`、`.json` 文本文件。
+- 最多 24 个文件，单文件最多 80 KB，总计最多 240 KB。
+- 必须包含 `/App.tsx`。
+- 外部依赖仅允许 React 相关白名单。
+- 首次生成必须包含状态管理和可见状态变化交互。
+
+协议在 Builder、Repair、Snapshot 读取、预览、导出和分享前复用。宿主服务端不执行生成代码。
+
+## 验证与修复
+
+1. Builder 生成并保存 FileSet。
+2. 浏览器 Sandpack 返回编译诊断。
+3. 服务端事务认领 QA Step，防止重复 Validation。
+4. QA 根据 ProductSpec、FileSet 和真实诊断输出 QAReport。
+5. 阻塞问题触发 Repair，PatchSet 先校验操作、路径和最终文件集。
+6. 修复后重新验证，最多两次；耗尽后保留全部证据且不创建 Snapshot。
+
+## Snapshot 版本链
+
+Snapshot 保存：
+
+- `version_number`：项目内单调递增版本号。
+- `parent_snapshot_id`：创建时的头部版本。
+- `run_id`：来源 Run。
+- `source_type`：`generation`、`iteration`、`repair`、`restore`。
+- `restored_from_snapshot_id`：恢复时被复制的历史版本。
+- `summary`、`files_json`、`created_at`。
+
+历史预览只改变浏览器选中状态，不修改项目头版本。恢复会复制所选文件并创建新的头 Snapshot。服务端按父版本计算新增、修改、删除，并限制文本 Diff 输入和输出规模。
+
+## 导出与分享
+
+ZIP 始终从不可变 Snapshot 生成，包含规范化源码、Vite 项目元数据和中文 README。公开分享使用 256 位随机 Token，只返回项目名称、指定 Snapshot 元数据和文件，不暴露 Prompt、账号、Workspace、Artifact、其他版本或模型配置。撤销和删除项目会立即使公开内容不可用。
+
+## 数据表
+
+- `users`、`sessions`、`workspaces`
+- `projects`
+- `runs`、`run_steps`、`run_events`
+- `artifacts`
+- `snapshots`
+- `snapshot_shares`
+
+关键约束包括邮箱唯一、Run 内 Step/Event 序号唯一、项目版本号唯一、同一项目仅一个活动 Run、同一 Snapshot 仅一个有效分享。
 
 ## 安全边界
 
-- 模型密钥只存在于服务端环境变量中。
-- 除非功能明确需要，否则不向 Agent Prompt 注入任何密钥。
-- 生成应用不能调用需要宿主身份的 API。
-- 对生成文件路径进行规范化，并限制在虚拟项目根目录内。
-- 安全转义 HTML 和 Markdown 产物。
-- Session Token 只通过 HttpOnly、SameSite Cookie 传递，数据库只保存 Token 哈希。
-- 公开 HTTPS 部署启用 Secure Cookie；本地 HTTP 开发可通过 `COOKIE_SECURE=false` 显式关闭。
-- 所有 Workspace、项目、Run、Artifact 和 Snapshot 接口都通过当前用户归属关系隔离。
+- 密码使用 `scrypt` 与随机 Salt；Session Token 数据库只存 SHA-256 哈希。
+- Cookie 使用 HttpOnly、SameSite=Lax；公开 HTTPS 使用 Secure。
+- 所有私有资源按当前 Workspace 所有权查询，跨工作区统一返回不泄露存在性的响应。
+- Provider 原始异常经过公开错误映射，避免密钥或供应商内部信息进入 UI。
+- 全局响应设置 `nosniff`、Referrer Policy 和受限 Permissions Policy。
+- Sandpack iframe 与宿主保持隔离，生成代码不能访问宿主 Cookie、数据库、密钥或父 DOM。
 
-## Docker Compose 部署方案
+## 部署模型
 
-```yaml
-services:
-  app:
-    build: .
-    ports:
-      - "3000:3000"
-    env_file:
-      - .env
-    volumes:
-      - atoms-demo-data:/app/data
-    restart: unless-stopped
-
-volumes:
-  atoms-demo-data:
-```
-
-部署约束：
-
-- Docker 镜像包含生产构建和数据库迁移脚本。
-- 容器启动时先执行待处理迁移，再启动应用服务。
-- SQLite 数据库通过命名数据卷持久化，重新创建容器不会丢失数据。
-- 部署环境必须支持 Docker Compose、持久化磁盘和公开端口或反向代理。
-- HTTPS 由宿主平台或独立反向代理提供。
-- 长时间模型调用必须尽早产生事件，避免用户误认为任务卡死。
-- 公开评审流程不能要求评审者配置 API Key。
-- 使用速率限制和单次运行预算保护在线 Demo。
-
-## 已知取舍
-
-- 生成应用仅支持前端，以避免任意服务端代码执行。
-- Sandpack 的诊断能力弱于完整容器，但更安全、更快，也更适合本次挑战。
-- 首版用户系统不包含邮箱验证、密码找回和 OAuth，以控制挑战范围。
-- SSE 足以支持 Agent 运行事件，但不用于多人实时协作编辑。
-- SQLite 适合单实例 Demo，但不支持多实例并发写入；未来需要水平扩展时迁移 PostgreSQL。
-
-## 待确认事项
-
-- Docker Compose 最终运行在哪一台云主机或容器平台。
+Docker 镜像使用多阶段构建和 Next.js Standalone 输出，运行阶段使用非 Root `nextjs` 用户。Compose 将 `/app/data` 挂载到命名卷，并通过 `/api/health` 执行健康检查。SQLite 只允许单应用实例写入；需要水平扩展时应迁移 PostgreSQL。

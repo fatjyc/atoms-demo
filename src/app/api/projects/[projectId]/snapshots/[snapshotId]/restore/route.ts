@@ -17,6 +17,7 @@ export async function POST(
     try {
         return NextResponse.json({ snapshot: restoreProjectSnapshot(project.id, snapshotId) }, { status: 201 });
     } catch (error) {
-        return NextResponse.json({ error: error instanceof Error ? error.message : "恢复失败" }, { status: 404 });
+        const message = error instanceof Error ? error.message : "恢复失败";
+        return NextResponse.json({ error: message }, { status: message.includes("活动 Run") ? 409 : 404 });
     }
 }

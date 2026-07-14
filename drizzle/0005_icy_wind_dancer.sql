@@ -1,0 +1,2 @@
+CREATE UNIQUE INDEX `runs_project_active_idx` ON `runs` (`project_id`) WHERE "runs"."status" in ('queued', 'running', 'validating', 'repairing');--> statement-breakpoint
+CREATE UNIQUE INDEX `snapshot_shares_active_snapshot_idx` ON `snapshot_shares` (`snapshot_id`) WHERE "snapshot_shares"."revoked_at" is null;

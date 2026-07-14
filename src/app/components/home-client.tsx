@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -20,13 +20,19 @@ const examples = [
     "制作一个独立咖啡店发现工具，可以收藏店铺并记录想尝试的咖啡。"
 ];
 
+class RequestError extends Error {
+    constructor(message: string, readonly status: number) {
+        super(message);
+    }
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     const response = await fetch(url, {
         ...init,
         headers: { "content-type": "application/json", ...init?.headers }
     });
     const body = (await response.json()) as T & { error?: string };
-    if (!response.ok) throw new Error(body.error ?? "请求失败");
+    if (!response.ok) throw new RequestError(body.error ?? "请求失败", response.status);
     return body;
 }
 
@@ -41,6 +47,12 @@ export function HomeClient() {
     const [mode, setMode] = useState<"quick" | "team">("team");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
+    const [deletingProjectId, setDeletingProjectId] = useState<string>();
+
+    const loadBootstrap = useCallback(() => {
+        setError("");
+        requestJson<BootstrapData>("/api/bootstrap").then(setData).catch((reason: Error) => setError(reason.message));
+    }, []);
 
     useEffect(() => {
         requestJson<BootstrapData>("/api/bootstrap").then(setData).catch((reason: Error) => setError(reason.message));
@@ -81,12 +93,44 @@ export function HomeClient() {
             });
             router.push(`/projects/${result.project.id}?mode=${mode}`);
         } catch (reason) {
+            if (reason instanceof RequestError && reason.status === 401) {
+                setData({ user: null, workspace: null, projects: [] });
+                setError("登录已过期，请重新登录");
+                setBusy(false);
+                return;
+            }
             setError(reason instanceof Error ? reason.message : "项目创建失败");
             setBusy(false);
         }
     }
 
+    async function deleteProject(project: Project) {
+        if (!window.confirm(`确认删除“${project.name}”？项目、运行记录和版本历史将无法恢复。`)) return;
+        setDeletingProjectId(project.id);
+        setError("");
+        try {
+            await requestJson<{ deleted: boolean }>(`/api/projects/${project.id}`, { method: "DELETE" });
+            setData((current) => current ? { ...current, projects: current.projects.filter((item) => item.id !== project.id) } : current);
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : "项目删除失败");
+        } finally {
+            setDeletingProjectId(undefined);
+        }
+    }
+
     if (!data) {
+        if (error) {
+            return (
+                <main className="home-shell grid min-h-screen place-items-center px-5">
+                    <section className="bootstrap-error" role="alert">
+                        <span className="eyebrow">连接失败</span>
+                        <h1>无法打开工作室。</h1>
+                        <p>{error}</p>
+                        <button type="button" onClick={loadBootstrap}>重新连接</button>
+                    </section>
+                </main>
+            );
+        }
         return <main className="home-shell grid min-h-screen place-items-center font-mono text-xs tracking-[0.16em]">正在打开工作室…</main>;
     }
 
@@ -100,8 +144,8 @@ export function HomeClient() {
                     <h1>{authMode === "register" ? <>创建账号。<br />开始构建。</> : <>欢迎回来。<br />继续构建。</>}</h1>
                     <p>{authMode === "register" ? "注册后，你的项目、Agent Run 和版本历史会保存在个人工作空间中。" : "登录后继续访问你的项目和完整版本历史。"}</p>
                     <div className="auth-switch" aria-label="登录或注册">
-                        <button type="button" className={authMode === "register" ? "active" : ""} onClick={() => { setAuthMode("register"); setError(""); }}>注册</button>
-                        <button type="button" className={authMode === "login" ? "active" : ""} onClick={() => { setAuthMode("login"); setError(""); }}>登录</button>
+                        <button type="button" aria-pressed={authMode === "register"} className={authMode === "register" ? "active" : ""} onClick={() => { setAuthMode("register"); setError(""); }}>注册</button>
+                        <button type="button" aria-pressed={authMode === "login"} className={authMode === "login" ? "active" : ""} onClick={() => { setAuthMode("login"); setError(""); }}>登录</button>
                     </div>
                     {authMode === "register" ? <><label htmlFor="display-name">你的名称</label><input className="auth-input" id="display-name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="例如：Jiong" autoFocus /></> : null}
                     <label htmlFor="email">邮箱</label>
@@ -109,7 +153,7 @@ export function HomeClient() {
                     <label htmlFor="password">密码</label>
                     <input className="auth-input" id="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="至少 8 个字符" />
                     <button className="auth-submit" disabled={busy || !email.trim() || password.length < 8 || (authMode === "register" && !displayName.trim())}>{busy ? "处理中" : authMode === "register" ? "创建账号并进入 →" : "登录工作室 →"}</button>
-                    {error ? <p className="form-error">{error}</p> : null}
+                    {error ? <p className="form-error" role="alert">{error}</p> : null}
                 </form>
                 <aside className="auth-notes" aria-label="产品能力">
                     <span>01</span><p>多个专业 Agent 协作完成产品规划、架构、构建与验证。</p>
@@ -138,12 +182,12 @@ export function HomeClient() {
                         <textarea id="project-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="描述目标用户、核心流程和希望呈现的视觉感受…" rows={5} />
                         <div className="prompt-options">
                             <div className="mode-switch" aria-label="Agent 模式">
-                                <button className={mode === "quick" ? "active" : ""} onClick={() => setMode("quick")} type="button">快速模式</button>
-                                <button className={mode === "team" ? "active" : ""} onClick={() => setMode("team")} type="button">团队模式</button>
+                                <button aria-pressed={mode === "quick"} className={mode === "quick" ? "active" : ""} onClick={() => setMode("quick")} type="button">快速模式</button>
+                                <button aria-pressed={mode === "team"} className={mode === "team" ? "active" : ""} onClick={() => setMode("team")} type="button">团队模式</button>
                             </div>
                             <button className="submit-project" disabled={busy || prompt.trim().length < 12}>{busy ? "正在创建" : "组建 Agent 团队 ↗"}</button>
                         </div>
-                        {error ? <p className="form-error">{error}</p> : null}
+                        {error ? <p className="form-error" role="alert">{error}</p> : null}
                     </form>
                     <div className="examples">
                         <span>示例需求</span>
@@ -153,11 +197,22 @@ export function HomeClient() {
                 <aside className="recent-projects">
                     <div className="aside-heading"><span>最近项目</span><strong>{data.projects.length.toString().padStart(2, "0")}</strong></div>
                     {data.projects.length ? data.projects.map((project, index) => (
-                        <button key={project.id} onClick={() => router.push(`/projects/${project.id}`)}>
-                            <span>{String(index + 1).padStart(2, "0")}</span>
-                            <strong>{project.name}</strong>
-                            <small>{project.initialPrompt}</small>
-                        </button>
+                        <article className="recent-project-item" key={project.id}>
+                            <button className="recent-project-open" onClick={() => window.location.assign(`/projects/${project.id}`)}>
+                                <span>{String(index + 1).padStart(2, "0")}</span>
+                                <strong>{project.name}</strong>
+                                <small>{project.initialPrompt}</small>
+                            </button>
+                            <button
+                                className="recent-project-delete"
+                                type="button"
+                                disabled={deletingProjectId === project.id}
+                                aria-label={`删除项目 ${project.name}`}
+                                onClick={() => deleteProject(project)}
+                            >
+                                {deletingProjectId === project.id ? "删除中" : "删除"}
+                            </button>
+                        </article>
                     )) : <div className="no-projects"><span>还没有项目</span><p>第一个完成的 Agent Run 会出现在这里。</p></div>}
                 </aside>
             </section>

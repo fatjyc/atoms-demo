@@ -50,10 +50,6 @@ interface ProductSpec {
         description: string;
         priority: "must" | "should";
     }>;
-    dataEntities: Array<{
-        name: string;
-        fields: Array<{ name: string; type: string }>;
-    }>;
     visualDirection: {
         mood: string;
         typography: string;
@@ -263,3 +259,10 @@ type RunEvent =
 - 持久化 Agent 摘要、结构化产物、诊断信息和文件变更。
 - 不请求或展示模型的私有思维链。
 - 用户可见的解释应指向导致该决策的产物或诊断依据。
+
+## 版本与交付约束
+
+- 每次迭代 Run 必须记录启动时的父 Snapshot，并把当前产品上下文和文件传给生成流程。
+- 成功生成、迭代、修复或恢复只能创建新的不可变 Snapshot。
+- ZIP 导出和公开分享必须引用明确的 Snapshot，不能引用可变化的项目头指针。
+- 公开分享不得包含用户需求、Agent Artifact、账号、Workspace、其他版本或 Provider 配置。

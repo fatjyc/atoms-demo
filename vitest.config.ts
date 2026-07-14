@@ -8,6 +8,7 @@ export default defineConfig({
         }
     },
     test: {
-        fileParallelism: false
+        fileParallelism: false,
+        exclude: ["test/e2e/**", "node_modules/**"]
     }
 });

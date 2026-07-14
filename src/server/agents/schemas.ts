@@ -39,7 +39,7 @@ export const appPlanSchema = z.object({
 });
 
 export const fileSetSchema = z.object({
-    files: z.array(z.object({ path: z.string().min(1), content: z.string() })).min(1),
+    files: z.array(z.object({ path: z.string().min(1), content: z.string() })).min(1).max(24),
     entryFile: z.string().min(1),
     changedFiles: z.array(z.string()),
     implementationSummary: z.string().min(1)
@@ -80,7 +80,7 @@ export const patchSetSchema = z.object({
             operation: z.enum(["replace", "create", "delete"]),
             content: z.string().optional()
         })
-    ),
+    ).max(24),
     summary: z.string()
 });
 

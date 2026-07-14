@@ -1,4 +1,5 @@
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
 
 const timestamp = (name: string) => integer(name, { mode: "timestamp_ms" }).notNull();
 
@@ -64,16 +65,22 @@ export const runs = sqliteTable(
             .references(() => projects.id, { onDelete: "cascade" }),
         mode: text("mode", { enum: ["quick", "team"] }).notNull(),
         request: text("request").notNull(),
+        baseSnapshotId: text("base_snapshot_id"),
         status: text("status", {
             enum: ["queued", "running", "validating", "repairing", "completed", "failed", "cancelled"]
         }).notNull(),
         provider: text("provider", { enum: ["openai", "anthropic", "mock"] }).notNull(),
         model: text("model").notNull(),
+        inputTokens: integer("input_tokens"),
+        outputTokens: integer("output_tokens"),
         startedAt: integer("started_at", { mode: "timestamp_ms" }),
         finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
         createdAt: timestamp("created_at")
     },
-    (table) => [index("runs_project_created_idx").on(table.projectId, table.createdAt)]
+    (table) => [
+        index("runs_project_created_idx").on(table.projectId, table.createdAt),
+        uniqueIndex("runs_project_active_idx").on(table.projectId).where(sql`${table.status} in ('queued', 'running', 'validating', 'repairing')`)
+    ]
 );
 
 export const runSteps = sqliteTable(
@@ -118,12 +125,35 @@ export const snapshots = sqliteTable(
             .notNull()
             .references(() => runs.id, { onDelete: "cascade" }),
         parentSnapshotId: text("parent_snapshot_id"),
+        sourceType: text("source_type", { enum: ["generation", "iteration", "repair", "restore"] }).notNull().default("generation"),
+        restoredFromSnapshotId: text("restored_from_snapshot_id"),
         versionNumber: integer("version_number").notNull(),
         summary: text("summary").notNull(),
         filesJson: text("files_json").notNull(),
         createdAt: timestamp("created_at")
     },
     (table) => [uniqueIndex("snapshots_project_version_idx").on(table.projectId, table.versionNumber)]
+);
+
+export const snapshotShares = sqliteTable(
+    "snapshot_shares",
+    {
+        id: text("id").primaryKey(),
+        projectId: text("project_id")
+            .notNull()
+            .references(() => projects.id, { onDelete: "cascade" }),
+        snapshotId: text("snapshot_id")
+            .notNull()
+            .references(() => snapshots.id, { onDelete: "cascade" }),
+        token: text("token").notNull(),
+        createdAt: timestamp("created_at"),
+        revokedAt: integer("revoked_at", { mode: "timestamp_ms" })
+    },
+    (table) => [
+        uniqueIndex("snapshot_shares_token_idx").on(table.token),
+        uniqueIndex("snapshot_shares_active_snapshot_idx").on(table.snapshotId).where(sql`${table.revokedAt} is null`),
+        index("snapshot_shares_snapshot_idx").on(table.snapshotId, table.createdAt)
+    ]
 );
 
 export const runEvents = sqliteTable(
@@ -149,4 +179,5 @@ export type Run = typeof runs.$inferSelect;
 export type RunStep = typeof runSteps.$inferSelect;
 export type Artifact = typeof artifacts.$inferSelect;
 export type Snapshot = typeof snapshots.$inferSelect;
+export type SnapshotShare = typeof snapshotShares.$inferSelect;
 export type RunEventRecord = typeof runEvents.$inferSelect;

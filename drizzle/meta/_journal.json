@@ -15,6 +15,34 @@
       "when": 1783946718297,
       "tag": "0001_wealthy_vengeance",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1783993213026,
+      "tag": "0002_hot_kylun",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1783994430540,
+      "tag": "0003_shiny_leo",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1783995370069,
+      "tag": "0004_sloppy_jubilee",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1783996248537,
+      "tag": "0005_icy_wind_dancer",
+      "breakpoints": true
     }
   ]
 }

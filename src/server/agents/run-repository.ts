@@ -1,16 +1,53 @@
-import { and, asc, desc, eq, max } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, max, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db } from "@/server/db/client";
 import { artifacts, projects, runEvents, runs, runSteps, snapshots } from "@/server/db/schema";
 import type { ProviderName } from "./providers";
+import { validateGeneratedFiles } from "./file-protocol";
+
+type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type RunStatus = "running" | "validating" | "repairing" | "completed" | "failed" | "cancelled";
+type StepStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
+type ArtifactKind = "product_spec" | "app_plan" | "file_set" | "validation" | "qa_report" | "patch_set";
+
+function runStatusValues(status: RunStatus) {
+    return {
+        status,
+        startedAt: status === "running" ? new Date() : undefined,
+        finishedAt: ["completed", "failed", "cancelled"].includes(status) ? new Date() : undefined
+    };
+}
+
+function stepStatusValues(status: StepStatus, errorMessage?: string) {
+    return {
+        status,
+        startedAt: status === "running" ? new Date() : undefined,
+        finishedAt: ["completed", "failed", "cancelled"].includes(status) ? new Date() : undefined,
+        errorMessage
+    };
+}
+
+function insertRunEvent(tx: DbTransaction, runId: string, eventType: string, payload: unknown) {
+    const current = tx.select({ value: max(runEvents.sequence) }).from(runEvents).where(eq(runEvents.runId, runId)).get();
+    const sequence = (current?.value ?? 0) + 1;
+    tx.insert(runEvents).values({ id: randomUUID(), runId, sequence, eventType, payloadJson: JSON.stringify(payload), createdAt: new Date() }).run();
+    return sequence;
+}
+
+function insertArtifact(tx: DbTransaction, stepId: string, kind: ArtifactKind, content: unknown) {
+    const id = randomUUID();
+    tx.insert(artifacts).values({ id, runStepId: stepId, kind, contentJson: JSON.stringify(content), createdAt: new Date() }).run();
+    return id;
+}
 
 export function createRun(projectId: string, mode: "quick" | "team", request: string, provider: ProviderName, model: string) {
     const runId = randomUUID();
     const agents = mode === "team" ? ["planner", "architect", "builder", "qa"] as const : ["builder", "qa"] as const;
     const now = new Date();
+    const project = db.select({ currentSnapshotId: projects.currentSnapshotId }).from(projects).where(eq(projects.id, projectId)).get();
 
     db.transaction((tx) => {
-        tx.insert(runs).values({ id: runId, projectId, mode, request, status: "queued", provider, model, createdAt: now }).run();
+        tx.insert(runs).values({ id: runId, projectId, mode, request, baseSnapshotId: project?.currentSnapshotId ?? null, status: "queued", provider, model, createdAt: now }).run();
         tx.insert(runSteps).values(agents.map((agent, sequence) => ({
             id: randomUUID(), runId, agent, sequence, status: "queued" as const
         }))).run();
@@ -24,6 +61,14 @@ export function getRun(runId: string) {
 
 export function getRunSteps(runId: string) {
     return db.select().from(runSteps).where(eq(runSteps.runId, runId)).orderBy(asc(runSteps.sequence)).all();
+}
+
+export function addRunUsage(runId: string, inputTokens?: number, outputTokens?: number) {
+    if (inputTokens === undefined && outputTokens === undefined) return;
+    db.update(runs).set({
+        inputTokens: inputTokens === undefined ? undefined : sql`coalesce(${runs.inputTokens}, 0) + ${inputTokens}`,
+        outputTokens: outputTokens === undefined ? undefined : sql`coalesce(${runs.outputTokens}, 0) + ${outputTokens}`
+    }).where(eq(runs.id, runId)).run();
 }
 
 export function setRunStatus(runId: string, status: "running" | "validating" | "repairing" | "completed" | "failed" | "cancelled") {
@@ -42,13 +87,159 @@ export function setStepStatus(stepId: string, status: "running" | "completed" | 
     }).where(eq(runSteps.id, stepId)).run();
 }
 
+export function startRunWithEvent(runId: string, payload: unknown) {
+    db.transaction((tx) => {
+        tx.update(runs).set(runStatusValues("running")).where(eq(runs.id, runId)).run();
+        insertRunEvent(tx, runId, "run.started", payload);
+    });
+}
+
+export function startStepWithEvent(runId: string, stepId: string, payload: unknown) {
+    db.transaction((tx) => {
+        tx.update(runSteps).set(stepStatusValues("running")).where(eq(runSteps.id, stepId)).run();
+        insertRunEvent(tx, runId, "step.started", payload);
+    });
+}
+
+export function completeStepWithArtifact(runId: string, stepId: string, kind: ArtifactKind, content: unknown, payload: Record<string, unknown>) {
+    return db.transaction((tx) => {
+        const artifactId = insertArtifact(tx, stepId, kind, content);
+        tx.update(runSteps).set(stepStatusValues("completed")).where(eq(runSteps.id, stepId)).run();
+        insertRunEvent(tx, runId, "step.completed", { ...payload, artifactId });
+        return artifactId;
+    });
+}
+
+export function completeBuilderAndRequestValidation(runId: string, stepId: string, fileSet: unknown, payload: Record<string, unknown>, files: unknown) {
+    return db.transaction((tx) => {
+        const artifactId = insertArtifact(tx, stepId, "file_set", fileSet);
+        tx.update(runSteps).set(stepStatusValues("completed")).where(eq(runSteps.id, stepId)).run();
+        tx.update(runs).set(runStatusValues("validating")).where(eq(runs.id, runId)).run();
+        insertRunEvent(tx, runId, "step.completed", { ...payload, artifactId });
+        insertRunEvent(tx, runId, "validation.requested", { files, attempt: 0 });
+        return artifactId;
+    });
+}
+
+export function failRunWithEvent(runId: string, message: string, stepId?: string) {
+    db.transaction((tx) => {
+        if (stepId) tx.update(runSteps).set(stepStatusValues("failed", message)).where(eq(runSteps.id, stepId)).run();
+        tx.update(runs).set(runStatusValues("failed")).where(eq(runs.id, runId)).run();
+        insertRunEvent(tx, runId, "run.failed", { message });
+    });
+}
+
+export function recordValidationAndStartQa(runId: string, qaStepId: string, validation: unknown, sequence: number) {
+    return db.transaction((tx) => {
+        const run = tx.select().from(runs).where(eq(runs.id, runId)).get();
+        const qaStep = tx.select().from(runSteps).where(eq(runSteps.id, qaStepId)).get();
+        if (run?.status !== "validating" || qaStep?.status !== "queued") return false;
+        insertArtifact(tx, qaStepId, "validation", validation);
+        insertRunEvent(tx, runId, "validation.completed", validation);
+        tx.update(runSteps).set(stepStatusValues("running")).where(eq(runSteps.id, qaStepId)).run();
+        insertRunEvent(tx, runId, "step.started", { stepId: qaStepId, agent: "qa", sequence });
+        return true;
+    });
+}
+
+export function completeRunFromQa(runId: string, qaStepId: string, qaReport: unknown, files: unknown, summary: string) {
+    const validatedFiles = validateGeneratedFiles(files as Array<{ path: string; content: string }>);
+    return db.transaction((tx) => {
+        const run = tx.select().from(runs).where(eq(runs.id, runId)).get();
+        if (!run || run.status === "cancelled") throw new Error("Run 已取消");
+        const project = tx.select().from(projects).where(eq(projects.id, run.projectId)).get();
+        if (!project) throw new Error("项目不存在");
+        const latest = tx.select({ version: max(snapshots.versionNumber) }).from(snapshots).where(eq(snapshots.projectId, run.projectId)).get();
+        const qaArtifactId = insertArtifact(tx, qaStepId, "qa_report", qaReport);
+        const snapshotId = randomUUID();
+        const repaired = tx.select({ id: runEvents.id }).from(runEvents).where(and(eq(runEvents.runId, runId), eq(runEvents.eventType, "repair.completed"))).get();
+
+        tx.update(runSteps).set(stepStatusValues("completed")).where(eq(runSteps.id, qaStepId)).run();
+        insertRunEvent(tx, runId, "step.completed", { stepId: qaStepId, agent: "qa", artifactId: qaArtifactId });
+        tx.insert(snapshots).values({
+            id: snapshotId,
+            projectId: run.projectId,
+            runId,
+            parentSnapshotId: run.baseSnapshotId ?? project.currentSnapshotId,
+            sourceType: repaired ? "repair" : run.baseSnapshotId ? "iteration" : "generation",
+            restoredFromSnapshotId: null,
+            versionNumber: (latest?.version ?? 0) + 1,
+            summary,
+            filesJson: JSON.stringify(validatedFiles),
+            createdAt: new Date()
+        }).run();
+        tx.update(projects).set({ currentSnapshotId: snapshotId, updatedAt: new Date() }).where(eq(projects.id, run.projectId)).run();
+        tx.update(runs).set(runStatusValues("completed")).where(eq(runs.id, runId)).run();
+        insertRunEvent(tx, runId, "snapshot.created", { snapshotId });
+        insertRunEvent(tx, runId, "run.completed", { snapshotId });
+        return { snapshotId, qaArtifactId };
+    });
+}
+
+export function failQaAndRun(runId: string, qaStepId: string, qaReport: unknown, message: string) {
+    db.transaction((tx) => {
+        insertArtifact(tx, qaStepId, "qa_report", qaReport);
+        tx.update(runSteps).set(stepStatusValues("failed", message)).where(eq(runSteps.id, qaStepId)).run();
+        tx.update(runs).set(runStatusValues("failed")).where(eq(runs.id, runId)).run();
+        insertRunEvent(tx, runId, "run.failed", { message });
+    });
+}
+
+export function beginRepair(runId: string, qaStepId: string, qaReport: unknown, attempt: number) {
+    return db.transaction((tx) => {
+        insertArtifact(tx, qaStepId, "qa_report", qaReport);
+        tx.update(runSteps).set(stepStatusValues("queued")).where(eq(runSteps.id, qaStepId)).run();
+        tx.update(runs).set(runStatusValues("repairing")).where(eq(runs.id, runId)).run();
+        const sequence = tx.select({ value: max(runSteps.sequence) }).from(runSteps).where(eq(runSteps.runId, runId)).get()?.value ?? -1;
+        const repairStepId = randomUUID();
+        tx.insert(runSteps).values({ id: repairStepId, runId, agent: "repair", sequence: sequence + 1, status: "running", startedAt: new Date() }).run();
+        insertRunEvent(tx, runId, "repair.started", { stepId: repairStepId, attempt });
+        return repairStepId;
+    });
+}
+
+export function completeRepairAndRequestValidation(runId: string, repairStepId: string, patchSet: unknown, repairedFileSet: unknown, files: unknown, attempt: number) {
+    db.transaction((tx) => {
+        insertArtifact(tx, repairStepId, "patch_set", patchSet);
+        insertArtifact(tx, repairStepId, "file_set", repairedFileSet);
+        tx.update(runSteps).set(stepStatusValues("completed")).where(eq(runSteps.id, repairStepId)).run();
+        tx.update(runs).set(runStatusValues("validating")).where(eq(runs.id, runId)).run();
+        insertRunEvent(tx, runId, "repair.completed", { stepId: repairStepId, attempt, files });
+        insertRunEvent(tx, runId, "validation.requested", { files, attempt });
+    });
+}
+
+export function failRepairAndRun(runId: string, repairStepId: string, patchSet: unknown, message: string) {
+    db.transaction((tx) => {
+        insertArtifact(tx, repairStepId, "patch_set", patchSet);
+        tx.update(runSteps).set(stepStatusValues("failed", message)).where(eq(runSteps.id, repairStepId)).run();
+        tx.update(runs).set(runStatusValues("failed")).where(eq(runs.id, runId)).run();
+        insertRunEvent(tx, runId, "run.failed", { message });
+    });
+}
+
+export function cancelRunRecord(runId: string) {
+    return db.transaction((tx) => {
+        const run = tx.select().from(runs).where(eq(runs.id, runId)).get();
+        if (!run) return "not-found" as const;
+        if (["completed", "failed", "cancelled"].includes(run.status)) return "terminal" as const;
+        tx.update(runs).set(runStatusValues("cancelled")).where(eq(runs.id, runId)).run();
+        tx.update(runSteps)
+            .set(stepStatusValues("cancelled"))
+            .where(and(eq(runSteps.runId, runId), inArray(runSteps.status, ["queued", "running"])))
+            .run();
+        insertRunEvent(tx, runId, "run.cancelled", {});
+        return "cancelled" as const;
+    });
+}
+
 export function saveArtifact(stepId: string, kind: "product_spec" | "app_plan" | "file_set" | "validation" | "qa_report" | "patch_set", content: unknown) {
     const id = randomUUID();
     db.insert(artifacts).values({ id, runStepId: stepId, kind, contentJson: JSON.stringify(content), createdAt: new Date() }).run();
     return id;
 }
 
-export function getLatestArtifact(runId: string, kind: "file_set" | "validation" | "qa_report" | "patch_set") {
+export function getLatestArtifact(runId: string, kind: ArtifactKind) {
     return db
         .select({ artifact: artifacts })
         .from(artifacts)
@@ -66,10 +257,7 @@ export function createRepairStep(runId: string) {
 }
 
 export function appendRunEvent(runId: string, eventType: string, payload: unknown) {
-    const current = db.select({ value: max(runEvents.sequence) }).from(runEvents).where(eq(runEvents.runId, runId)).get();
-    const sequence = (current?.value ?? 0) + 1;
-    db.insert(runEvents).values({ id: randomUUID(), runId, sequence, eventType, payloadJson: JSON.stringify(payload), createdAt: new Date() }).run();
-    return sequence;
+    return db.transaction((tx) => insertRunEvent(tx, runId, eventType, payload));
 }
 
 export function listRunEvents(runId: string, after = 0) {
@@ -77,6 +265,7 @@ export function listRunEvents(runId: string, after = 0) {
 }
 
 export function completeRunWithSnapshot(runId: string, files: unknown, summary: string) {
+    const validatedFiles = validateGeneratedFiles(files as Array<{ path: string; content: string }>);
     const run = getRun(runId);
     if (!run) throw new Error("Run 不存在");
     const latest = db.select({ version: max(snapshots.versionNumber) }).from(snapshots).where(eq(snapshots.projectId, run.projectId)).get();
@@ -87,10 +276,12 @@ export function completeRunWithSnapshot(runId: string, files: unknown, summary: 
             id: snapshotId,
             projectId: run.projectId,
             runId,
-            parentSnapshotId: project?.currentSnapshotId ?? null,
+            parentSnapshotId: run.baseSnapshotId ?? project?.currentSnapshotId ?? null,
+            sourceType: run.baseSnapshotId ? "iteration" : "generation",
+            restoredFromSnapshotId: null,
             versionNumber: (latest?.version ?? 0) + 1,
             summary,
-            filesJson: JSON.stringify(files),
+            filesJson: JSON.stringify(validatedFiles),
             createdAt: new Date()
         }).run();
         tx.update(projects).set({ currentSnapshotId: snapshotId, updatedAt: new Date() }).where(eq(projects.id, run.projectId)).run();
@@ -100,6 +291,13 @@ export function completeRunWithSnapshot(runId: string, files: unknown, summary: 
 
 export function getProjectRuns(projectId: string) {
     return db.select().from(runs).where(eq(runs.projectId, projectId)).orderBy(desc(runs.createdAt)).all();
+}
+
+export function getActiveProjectRun(projectId: string) {
+    return db.select().from(runs).where(and(
+        eq(runs.projectId, projectId),
+        inArray(runs.status, ["queued", "running", "validating", "repairing"])
+    )).orderBy(desc(runs.createdAt)).get();
 }
 
 export function getRunArtifacts(runId: string) {
@@ -122,11 +320,26 @@ export function listProjectSnapshots(projectId: string) {
     return db.select().from(snapshots).where(eq(snapshots.projectId, projectId)).orderBy(desc(snapshots.versionNumber)).all();
 }
 
+export function findProjectSnapshot(projectId: string, snapshotId: string) {
+    return db.select().from(snapshots).where(and(eq(snapshots.projectId, projectId), eq(snapshots.id, snapshotId))).get();
+}
+
+export function findSnapshotParent(snapshot: typeof snapshots.$inferSelect) {
+    if (!snapshot.parentSnapshotId) return undefined;
+    return db.select().from(snapshots).where(and(
+        eq(snapshots.id, snapshot.parentSnapshotId),
+        eq(snapshots.projectId, snapshot.projectId)
+    )).get();
+}
+
 export function restoreProjectSnapshot(projectId: string, sourceSnapshotId: string) {
     const source = db.select().from(snapshots).where(and(eq(snapshots.id, sourceSnapshotId), eq(snapshots.projectId, projectId))).get();
     if (!source) throw new Error("历史版本不存在");
     const project = db.select().from(projects).where(eq(projects.id, projectId)).get();
     if (!project) throw new Error("项目不存在");
+    if (getActiveProjectRun(projectId)) throw new Error("项目仍有活动 Run，结束后才能恢复版本");
+    const current = project.currentSnapshotId ? db.select().from(snapshots).where(eq(snapshots.id, project.currentSnapshotId)).get() : undefined;
+    if (current?.sourceType === "restore" && current.restoredFromSnapshotId === source.id) return current;
     const versionNumber = (db.select({ version: max(snapshots.versionNumber) }).from(snapshots).where(eq(snapshots.projectId, projectId)).get()?.version ?? 0) + 1;
     const runId = randomUUID();
     const snapshotId = randomUUID();
@@ -138,6 +351,7 @@ export function restoreProjectSnapshot(projectId: string, sourceSnapshotId: stri
             projectId,
             mode: "quick",
             request: `恢复版本 v${source.versionNumber}`,
+            baseSnapshotId: project.currentSnapshotId,
             status: "completed",
             provider: "mock",
             model: "system-restore",
@@ -150,6 +364,8 @@ export function restoreProjectSnapshot(projectId: string, sourceSnapshotId: stri
             projectId,
             runId,
             parentSnapshotId: project.currentSnapshotId,
+            sourceType: "restore",
+            restoredFromSnapshotId: source.id,
             versionNumber,
             summary: `从 v${source.versionNumber} 恢复`,
             filesJson: source.filesJson,

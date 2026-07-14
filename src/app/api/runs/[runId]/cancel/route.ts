@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { appendRunEvent, getRun, setRunStatus } from "@/server/agents/run-repository";
+import { cancelRunRecord, getRun } from "@/server/agents/run-repository";
 import { findWorkspaceProject } from "@/server/repositories/projects";
 import { getWorkspaceId } from "@/server/workspace-session";
 
@@ -13,10 +13,9 @@ export async function POST(_request: Request, { params }: { params: Promise<{ ru
     if (!workspaceId || !(await findWorkspaceProject(run.projectId, workspaceId))) {
         return NextResponse.json({ error: "Run 不存在" }, { status: 404 });
     }
-    if (["completed", "failed", "cancelled"].includes(run.status)) {
+    const result = cancelRunRecord(runId);
+    if (result === "terminal") {
         return NextResponse.json({ error: "Run 已经结束" }, { status: 409 });
     }
-    setRunStatus(runId, "cancelled");
-    appendRunEvent(runId, "run.cancelled", {});
     return NextResponse.json({ cancelled: true });
 }

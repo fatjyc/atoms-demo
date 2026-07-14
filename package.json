@@ -13,6 +13,9 @@
         "lint": "eslint .",
         "test": "vitest --run",
         "test:watch": "vitest",
+        "test:e2e": "playwright test",
+        "test:e2e:ui": "playwright test --ui",
+        "test:e2e:server": "node --import tsx test/e2e/prepare-database.ts && next dev --hostname 127.0.0.1 --port 3100",
         "db:generate": "drizzle-kit generate",
         "db:migrate": "node --import tsx src/server/db/migrate.ts",
         "db:studio": "drizzle-kit studio"
@@ -22,7 +25,9 @@
         "@codesandbox/sandpack-react": "latest",
         "@radix-ui/react-dialog": "latest",
         "@radix-ui/react-tabs": "latest",
+        "archiver": "^8.0.0",
         "better-sqlite3": "latest",
+        "diff": "^9.0.0",
         "drizzle-orm": "latest",
         "motion": "latest",
         "next": "latest",
@@ -34,11 +39,14 @@
         "zustand": "latest"
     },
     "devDependencies": {
+        "@playwright/test": "^1.61.1",
         "@tailwindcss/postcss": "latest",
+        "@types/archiver": "^8.0.0",
         "@types/better-sqlite3": "latest",
         "@types/node": "latest",
         "@types/react": "latest",
         "@types/react-dom": "latest",
+        "@types/unzipper": "^0.10.11",
         "drizzle-kit": "latest",
         "eslint": "9.39.1",
         "eslint-config-next": "latest",
@@ -46,6 +54,7 @@
         "tailwindcss": "latest",
         "tsx": "latest",
         "typescript": "5.9.3",
+        "unzipper": "^0.12.5",
         "vitest": "latest"
     }
 }

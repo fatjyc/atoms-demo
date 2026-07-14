@@ -1,7 +1,7 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db } from "@/server/db/client";
-import { projects, type Project } from "@/server/db/schema";
+import { projects, runs, type Project } from "@/server/db/schema";
 
 function createProjectName(prompt: string): string {
     const normalized = prompt.replace(/[。！？.!?]/g, " ").trim();
@@ -29,6 +29,20 @@ export async function listWorkspaceProjects(workspaceId: string): Promise<Projec
 }
 
 export async function findWorkspaceProject(projectId: string, workspaceId: string): Promise<Project | undefined> {
-    const project = db.select().from(projects).where(eq(projects.id, projectId)).get();
-    return project?.workspaceId === workspaceId ? project : undefined;
+    return db.select().from(projects).where(and(eq(projects.id, projectId), eq(projects.workspaceId, workspaceId))).get();
+}
+
+export async function deleteWorkspaceProject(projectId: string, workspaceId: string): Promise<"deleted" | "not-found" | "active-run"> {
+    const project = await findWorkspaceProject(projectId, workspaceId);
+    if (!project) return "not-found";
+
+    const activeRun = db
+        .select({ id: runs.id })
+        .from(runs)
+        .where(and(eq(runs.projectId, projectId), inArray(runs.status, ["queued", "running", "validating", "repairing"])))
+        .get();
+    if (activeRun) return "active-run";
+
+    db.delete(projects).where(and(eq(projects.id, projectId), eq(projects.workspaceId, workspaceId))).run();
+    return "deleted";
 }

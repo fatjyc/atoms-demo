@@ -29,24 +29,47 @@ function DiagnosticsObserver({ onStatus, onValidation }: { onStatus: (status: st
     return null;
 }
 
+function CodeWorkspace({ files }: { files: GeneratedFile[] }) {
+    const { sandpack } = useSandpack();
+    return (
+        <div className="generated-code-workspace">
+            <aside className="generated-file-list" aria-label="生成文件列表">
+                {files.map((file) => (
+                    <button
+                        type="button"
+                        className={sandpack.activeFile === file.path ? "active" : ""}
+                        key={file.path}
+                        onClick={() => sandpack.setActiveFile(file.path)}
+                    >
+                        {file.path}
+                    </button>
+                ))}
+            </aside>
+            <SandpackLayout className="atoms-sandpack atoms-code-editor">
+                <SandpackCodeEditor showLineNumbers wrapContent readOnly />
+            </SandpackLayout>
+        </div>
+    );
+}
+
 export function SandpackWorkspace({ files, view, viewport, onStatus, onValidation }: { files: GeneratedFile[]; view: "preview" | "code"; viewport: "desktop" | "tablet" | "mobile"; onStatus: (status: string) => void; onValidation?: (result: { valid: boolean; stage: "compile"; diagnostics: Array<{ severity: "error"; message: string }> }) => void }) {
     const sandpackFiles = Object.fromEntries(files.map((file) => [file.path, { code: file.content, readOnly: true }]));
     return (
         <SandpackProvider
             template="react-ts"
             files={sandpackFiles}
-            options={{ activeFile: files[0]?.path ?? "/App.tsx", visibleFiles: files.map((file) => file.path), recompileMode: "delayed", recompileDelay: 400 }}
+            options={{ activeFile: files.some((file) => file.path === "/App.tsx") ? "/App.tsx" : files[0]?.path, visibleFiles: files.map((file) => file.path), recompileMode: "delayed", recompileDelay: 400 }}
             customSetup={{ dependencies: {} }}
         >
             <DiagnosticsObserver onStatus={onStatus} onValidation={onValidation} />
             <div className={`sandpack-viewport ${view === "preview" ? viewport : "desktop"}`}>
-                <SandpackLayout className="atoms-sandpack">
-                    {view === "preview" ? (
+                {view === "preview" ? (
+                    <SandpackLayout className="atoms-sandpack">
                         <SandpackPreview showOpenInCodeSandbox={false} showRefreshButton />
-                    ) : (
-                        <SandpackCodeEditor showTabs showLineNumbers wrapContent readOnly />
-                    )}
-                </SandpackLayout>
+                    </SandpackLayout>
+                ) : (
+                    <CodeWorkspace files={files} />
+                )}
             </div>
         </SandpackProvider>
     );
