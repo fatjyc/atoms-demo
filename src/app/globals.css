@@ -910,31 +910,51 @@ textarea:focus-visible {
 }
 
 .sandpack-stage {
+    position: relative;
     display: flex;
+    height: 100%;
     justify-content: center;
+    align-items: stretch;
     min-height: 500px;
     overflow: hidden;
     border-radius: 13px;
-    background: var(--surface);
+    background: #eceee9;
 }
 
 .sandpack-viewport {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    min-width: 0;
+    max-width: 100%;
     width: 100%;
     height: 100%;
-    transition: width 240ms ease;
+    background: var(--surface);
+    transform: translateX(-50%);
+    transition: width 240ms ease, border-radius 240ms ease, box-shadow 240ms ease;
+}
+
+.sandpack-viewport.desktop {
+    width: 100%;
 }
 
 .sandpack-viewport.tablet {
-    width: min(100%, 768px);
+    width: min(84%, 768px);
+    border-radius: 14px;
+    box-shadow: 0 0 0 1px rgb(31 41 35 / 8%), 0 18px 48px rgb(31 41 35 / 10%);
 }
 
 .sandpack-viewport.mobile {
-    width: min(100%, 390px);
+    width: min(52%, 390px);
+    border-radius: 18px;
+    box-shadow: 0 0 0 1px rgb(31 41 35 / 10%), 0 22px 56px rgb(31 41 35 / 14%);
 }
 
 .atoms-sandpack {
+    width: 100%;
     height: 100%;
-    min-height: 500px;
+    min-height: 0;
     border: 0 !important;
     border-radius: 0 !important;
 }
@@ -943,19 +963,28 @@ textarea:focus-visible {
     height: 100%;
 }
 
+.atoms-sandpack > .sp-stack,
+.atoms-sandpack .sp-preview-container,
+.atoms-sandpack .sp-preview-iframe {
+    height: 100% !important;
+    min-height: 0 !important;
+}
+
 .atoms-sandpack iframe {
-    min-height: 500px;
+    width: 100%;
 }
 
 .generated-code-workspace {
     display: grid;
     width: 100%;
+    height: 100%;
     min-height: 500px;
     grid-template-columns: minmax(150px, 210px) minmax(0, 1fr);
     background: #151a17;
 }
 
 .generated-file-list {
+    height: 100%;
     overflow: auto;
     padding: 10px;
     border-right: 1px solid #303632;
@@ -976,6 +1005,12 @@ textarea:focus-visible {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 10px;
     cursor: pointer;
+}
+
+.atoms-code-editor .sp-code-editor,
+.atoms-code-editor .sp-cm {
+    height: 100% !important;
+    min-height: 0 !important;
 }
 
 .generated-file-list button.active {

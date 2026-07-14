@@ -2,14 +2,24 @@ import { expect, test } from "@playwright/test";
 import { createCompletedProjectViaApi, register, uniqueAccount } from "./helpers";
 
 test("代码文件、设备尺寸、刷新和独立预览均绑定当前 Snapshot", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await register(page, uniqueAccount("preview"));
     const { project, snapshotId } = await createCompletedProjectViaApi(page);
     await page.goto(`/projects/${project.id}`);
 
+    await page.getByRole("button", { name: "桌面" }).click();
+    await page.waitForTimeout(320);
+    const desktopWidth = (await page.locator(".sandpack-viewport.desktop").boundingBox())!.width;
     await page.getByRole("button", { name: "手机" }).click();
     await expect(page.locator(".sandpack-viewport.mobile")).toBeVisible();
+    await page.waitForTimeout(320);
+    const mobileWidth = (await page.locator(".sandpack-viewport.mobile").boundingBox())!.width;
     await page.getByRole("button", { name: "平板" }).click();
     await expect(page.locator(".sandpack-viewport.tablet")).toBeVisible();
+    await page.waitForTimeout(320);
+    const tabletWidth = (await page.locator(".sandpack-viewport.tablet").boundingBox())!.width;
+    expect(desktopWidth).toBeGreaterThan(tabletWidth);
+    expect(tabletWidth).toBeGreaterThan(mobileWidth);
     await page.getByRole("button", { name: "桌面" }).click();
     await expect(page.locator(".sandpack-viewport.desktop")).toBeVisible();
 
@@ -18,6 +28,11 @@ test("代码文件、设备尺寸、刷新和独立预览均绑定当前 Snapsho
 
     await page.getByRole("button", { name: "代码" }).click();
     await expect(page.getByRole("complementary", { name: "生成文件列表" })).toBeVisible();
+    const stageHeight = (await page.locator(".sandpack-stage").boundingBox())!.height;
+    const codeHeight = (await page.locator(".generated-code-workspace").boundingBox())!.height;
+    const editorHeight = (await page.locator(".atoms-code-editor > .sp-stack").boundingBox())!.height;
+    expect(Math.abs(stageHeight - codeHeight)).toBeLessThanOrEqual(2);
+    expect(editorHeight).toBeGreaterThanOrEqual(codeHeight - 2);
     await page.getByRole("button", { name: "/styles.css" }).click();
     await expect(page.getByRole("button", { name: "/styles.css" })).toHaveClass(/active/);
 
