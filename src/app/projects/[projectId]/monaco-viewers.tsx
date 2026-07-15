@@ -89,8 +89,8 @@ const sharedOptions = {
     wordWrap: "off" as const
 };
 
-export function MonacoCodeWorkspace({ files }: { files: GeneratedFile[] }) {
-    const [selectedPath, setSelectedPath] = useState(files.some((file) => file.path === "/App.tsx") ? "/App.tsx" : files[0]?.path ?? "");
+export function MonacoCodeWorkspace({ files, initialPath }: { files: GeneratedFile[]; initialPath?: string }) {
+    const [selectedPath, setSelectedPath] = useState(initialPath && files.some((file) => file.path === initialPath) ? initialPath : files.some((file) => file.path === "/App.tsx") ? "/App.tsx" : files[0]?.path ?? "");
 
     const selectedFile = files.find((file) => file.path === selectedPath) ?? files[0];
 

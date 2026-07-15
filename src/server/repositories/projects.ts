@@ -39,7 +39,7 @@ export async function deleteWorkspaceProject(projectId: string, workspaceId: str
     const activeRun = db
         .select({ id: runs.id })
         .from(runs)
-        .where(and(eq(runs.projectId, projectId), inArray(runs.status, ["queued", "running", "validating", "repairing"])))
+        .where(and(eq(runs.projectId, projectId), inArray(runs.status, ["planning", "awaiting_approval", "queued", "running", "validating", "repairing"])))
         .get();
     if (activeRun) return "active-run";
 

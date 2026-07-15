@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
-import { submitValidation } from "@/server/agents/validation-service";
+import { resumeGraphRun } from "@/server/agents/graph-runtime";
+import { getAgentRuntime } from "@/server/agents/runtime-config";
+import { persistValidation, submitValidation } from "@/server/agents/validation-service";
 import { validationResultSchema } from "@/server/agents/schemas";
-import { getRun } from "@/server/agents/run-repository";
+import { getLatestArtifact, getRun } from "@/server/agents/run-repository";
 import { findWorkspaceProject } from "@/server/repositories/projects";
 import { getWorkspaceId } from "@/server/workspace-session";
 
@@ -17,7 +19,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ run
         return NextResponse.json({ error: "Run 不存在" }, { status: 404 });
     }
     try {
-        await submitValidation(runId, parsed.data);
+        if (getAgentRuntime() === "legacy") {
+            await submitValidation(runId, parsed.data);
+        } else {
+            persistValidation(runId, parsed.data);
+            const artifact = getLatestArtifact(runId, "validation");
+            await resumeGraphRun(runId, { type: "validation_received", validationArtifactId: artifact?.id });
+        }
         return NextResponse.json({ accepted: true });
     } catch (error) {
         return NextResponse.json({ error: error instanceof Error ? error.message : "验证处理失败" }, { status: 409 });

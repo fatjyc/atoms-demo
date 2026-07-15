@@ -43,7 +43,7 @@ test("失败 Run 仍可查看诊断、QA 和无效修复补丁", async ({ page }
     await page.getByRole("button", { name: /运行诊断/ }).click();
     await expect(page.getByRole("heading", { name: "发现阻塞问题" })).toBeVisible();
     await page.getByRole("button", { name: /QA 报告/ }).click();
-    await expect(page.getByText("Sandpack 返回阻塞错误，需要修复生成文件", { exact: true })).toBeVisible();
+    await expect(page.locator(".artifact-content").getByText("Sandpack 返回阻塞错误，需要修复生成文件", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: /修复补丁/ }).click();
     await expect(page.getByText("/../escape.ts", { exact: true })).toBeVisible();
 });

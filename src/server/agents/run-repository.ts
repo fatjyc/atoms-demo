@@ -1,20 +1,20 @@
-import { and, asc, desc, eq, inArray, max, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, max, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db } from "@/server/db/client";
-import { artifacts, projects, runEvents, runs, runSteps, snapshots } from "@/server/db/schema";
+import { agentTasks, artifacts, projects, runEvents, runs, runSteps, snapshots } from "@/server/db/schema";
 import type { ProviderName } from "./providers";
 import { validateGeneratedFiles } from "./file-protocol";
 
 type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
-type RunStatus = "running" | "validating" | "repairing" | "completed" | "failed" | "cancelled";
+type RunStatus = "planning" | "awaiting_approval" | "planning_failed" | "running" | "validating" | "repairing" | "completed" | "failed" | "cancelled";
 type StepStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
 type ArtifactKind = "product_spec" | "app_plan" | "file_set" | "validation" | "qa_report" | "patch_set";
 
 function runStatusValues(status: RunStatus) {
     return {
         status,
-        startedAt: status === "running" ? new Date() : undefined,
-        finishedAt: ["completed", "failed", "cancelled"].includes(status) ? new Date() : undefined
+        startedAt: ["planning", "running"].includes(status) ? new Date() : undefined,
+        finishedAt: ["planning_failed", "completed", "failed", "cancelled"].includes(status) ? new Date() : undefined
     };
 }
 
@@ -55,8 +55,34 @@ export function createRun(projectId: string, mode: "quick" | "team", request: st
     return runId;
 }
 
+export function createPlanningRun(projectId: string, request: string, provider: ProviderName, model: string) {
+    const runId = randomUUID();
+    const project = db.select({ currentSnapshotId: projects.currentSnapshotId }).from(projects).where(eq(projects.id, projectId)).get();
+    db.insert(runs).values({
+        id: runId,
+        projectId,
+        mode: "team",
+        request,
+        baseSnapshotId: project?.currentSnapshotId ?? null,
+        status: "planning",
+        provider,
+        model,
+        startedAt: new Date(),
+        createdAt: new Date()
+    }).run();
+    return runId;
+}
+
 export function getRun(runId: string) {
     return db.select().from(runs).where(eq(runs.id, runId)).get();
+}
+
+export function getRunWorkspaceId(runId: string) {
+    return db.select({ workspaceId: projects.workspaceId })
+        .from(runs)
+        .innerJoin(projects, eq(runs.projectId, projects.id))
+        .where(eq(runs.id, runId))
+        .get()?.workspaceId;
 }
 
 export function getRunSteps(runId: string) {
@@ -71,11 +97,86 @@ export function addRunUsage(runId: string, inputTokens?: number, outputTokens?: 
     }).where(eq(runs.id, runId)).run();
 }
 
-export function setRunStatus(runId: string, status: "running" | "validating" | "repairing" | "completed" | "failed" | "cancelled") {
+function positiveLimit(value: string | undefined, fallback: number) {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+export function reserveProviderCall(runId: string, task: string) {
+    return db.transaction((tx) => {
+        const run = tx.select().from(runs).where(eq(runs.id, runId)).get();
+        if (!run || (["planning_failed", "completed", "failed", "cancelled"].includes(run.status) && task !== "run_summary")) {
+            throw new Error("Run 已结束，不能继续调用 Provider");
+        }
+        const maxCalls = positiveLimit(process.env.MAX_PROVIDER_CALLS_PER_RUN, 12);
+        const maxTokens = positiveLimit(process.env.MAX_PROVIDER_TOKENS_PER_RUN, 120_000);
+        const calls = tx.select({ value: count() }).from(runEvents).where(and(
+            eq(runEvents.runId, runId),
+            eq(runEvents.eventType, "provider.started")
+        )).get()?.value ?? 0;
+        if (calls >= maxCalls) throw new Error(`Provider 调用次数已达到上限（${maxCalls} 次）`);
+        if ((run.inputTokens ?? 0) + (run.outputTokens ?? 0) >= maxTokens) throw new Error(`Run Token 用量已达到上限（${maxTokens}）`);
+        insertRunEvent(tx, runId, "provider.started", { task, call: calls + 1 });
+        return { call: calls + 1, maxCalls, maxTokens };
+    });
+}
+
+export function recordProviderCall(input: {
+    runId: string;
+    runStepId?: string;
+    agentTaskId?: string;
+    task: string;
+    provider: ProviderName;
+    model: string;
+    durationMs: number;
+    inputTokens?: number;
+    outputTokens?: number;
+    failed?: boolean;
+}) {
+    return db.transaction((tx) => {
+        if (input.inputTokens !== undefined || input.outputTokens !== undefined) {
+            tx.update(runs).set({
+                inputTokens: input.inputTokens === undefined ? undefined : sql`coalesce(${runs.inputTokens}, 0) + ${input.inputTokens}`,
+                outputTokens: input.outputTokens === undefined ? undefined : sql`coalesce(${runs.outputTokens}, 0) + ${input.outputTokens}`
+            }).where(eq(runs.id, input.runId)).run();
+        }
+        if (input.runStepId || input.agentTaskId) {
+            tx.update(agentTasks).set({
+                provider: input.provider,
+                model: input.model,
+                durationMs: sql`coalesce(${agentTasks.durationMs}, 0) + ${input.durationMs}`,
+                inputTokens: input.inputTokens === undefined ? undefined : sql`coalesce(${agentTasks.inputTokens}, 0) + ${input.inputTokens}`,
+                outputTokens: input.outputTokens === undefined ? undefined : sql`coalesce(${agentTasks.outputTokens}, 0) + ${input.outputTokens}`
+            }).where(input.agentTaskId ? eq(agentTasks.id, input.agentTaskId) : eq(agentTasks.runStepId, input.runStepId!)).run();
+        }
+        insertRunEvent(tx, input.runId, input.failed ? "provider.failed" : "provider.completed", {
+            task: input.task,
+            provider: input.provider,
+            model: input.model,
+            durationMs: input.durationMs,
+            ...(input.inputTokens === undefined ? {} : { inputTokens: input.inputTokens }),
+            ...(input.outputTokens === undefined ? {} : { outputTokens: input.outputTokens })
+        });
+        const run = tx.select({ inputTokens: runs.inputTokens, outputTokens: runs.outputTokens }).from(runs).where(eq(runs.id, input.runId)).get();
+        const totalTokens = (run?.inputTokens ?? 0) + (run?.outputTokens ?? 0);
+        return { totalTokens, maxTokens: positiveLimit(process.env.MAX_PROVIDER_TOKENS_PER_RUN, 120_000) };
+    });
+}
+
+export function setRunStatus(runId: string, status: RunStatus) {
     db.update(runs).set({
         status,
-        startedAt: status === "running" ? new Date() : undefined,
-        finishedAt: ["completed", "failed", "cancelled"].includes(status) ? new Date() : undefined
+        startedAt: ["planning", "running"].includes(status) ? new Date() : undefined,
+        finishedAt: ["planning_failed", "completed", "failed", "cancelled"].includes(status) ? new Date() : undefined
+    }).where(eq(runs.id, runId)).run();
+}
+
+export function restartRunPlanning(runId: string, request: string) {
+    db.update(runs).set({
+        request,
+        status: "planning",
+        startedAt: new Date(),
+        finishedAt: null
     }).where(eq(runs.id, runId)).run();
 }
 
@@ -228,6 +329,10 @@ export function cancelRunRecord(runId: string) {
             .set(stepStatusValues("cancelled"))
             .where(and(eq(runSteps.runId, runId), inArray(runSteps.status, ["queued", "running"])))
             .run();
+        tx.update(agentTasks)
+            .set({ status: "cancelled", finishedAt: new Date(), errorMessage: "用户取消运行" })
+            .where(and(eq(agentTasks.runId, runId), inArray(agentTasks.status, ["draft", "queued", "running", "blocked"])))
+            .run();
         insertRunEvent(tx, runId, "run.cancelled", {});
         return "cancelled" as const;
     });
@@ -296,8 +401,14 @@ export function getProjectRuns(projectId: string) {
 export function getActiveProjectRun(projectId: string) {
     return db.select().from(runs).where(and(
         eq(runs.projectId, projectId),
-        inArray(runs.status, ["queued", "running", "validating", "repairing"])
+        inArray(runs.status, ["planning", "awaiting_approval", "queued", "running", "validating", "repairing"])
     )).orderBy(desc(runs.createdAt)).get();
+}
+
+export function listActiveRuns() {
+    return db.select().from(runs).where(inArray(runs.status, [
+        "planning", "awaiting_approval", "queued", "running", "validating", "repairing"
+    ])).orderBy(asc(runs.createdAt)).all();
 }
 
 export function getRunArtifacts(runId: string) {

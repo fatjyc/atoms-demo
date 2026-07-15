@@ -7,7 +7,7 @@
     },
     "scripts": {
         "dev": "next dev",
-        "build": "next build --webpack",
+        "build": "SKIP_DB_MIGRATIONS=true next build --webpack",
         "start": "next start --hostname 0.0.0.0",
         "typecheck": "tsc --noEmit",
         "lint": "eslint .",
@@ -16,6 +16,7 @@
         "test:e2e": "playwright test",
         "test:e2e:ui": "playwright test --ui",
         "test:e2e:server": "node --import tsx test/e2e/prepare-database.ts && next dev --hostname 127.0.0.1 --port 3100",
+        "smoke:langgraph": "node --import tsx scripts/langgraph-real-smoke.ts",
         "db:generate": "drizzle-kit generate",
         "db:migrate": "node --import tsx src/server/db/migrate.ts",
         "db:studio": "drizzle-kit studio"
@@ -23,6 +24,9 @@
     "dependencies": {
         "@anthropic-ai/sdk": "latest",
         "@codesandbox/sandpack-react": "latest",
+        "@langchain/core": "^1.2.2",
+        "@langchain/langgraph": "^1.4.7",
+        "@langchain/langgraph-checkpoint-sqlite": "^1.0.3",
         "@monaco-editor/react": "^4.7.0",
         "@radix-ui/react-dialog": "latest",
         "@radix-ui/react-tabs": "latest",
@@ -30,6 +34,7 @@
         "better-sqlite3": "latest",
         "diff": "^9.0.0",
         "drizzle-orm": "latest",
+        "langsmith": "^0.8.2",
         "monaco-editor": "^0.55.1",
         "motion": "latest",
         "next": "latest",

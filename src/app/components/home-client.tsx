@@ -103,7 +103,7 @@ export function HomeClient() {
         try {
             const result = await requestJson<{ project: Project }>("/api/projects", {
                 method: "POST",
-                body: JSON.stringify({ prompt, mode })
+                body: JSON.stringify({ prompt, mode, startRun: true })
             });
             router.push(`/projects/${result.project.id}?mode=${mode}`);
         } catch (reason) {
@@ -198,10 +198,10 @@ export function HomeClient() {
                         <textarea id="project-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="描述目标用户、核心流程和希望呈现的视觉感受…" rows={5} />
                         <div className="prompt-options">
                             <div className="mode-switch" aria-label="Agent 模式">
-                                <button aria-pressed={mode === "quick"} className={mode === "quick" ? "active" : ""} onClick={() => setMode("quick")} type="button">快速模式</button>
-                                <button aria-pressed={mode === "team"} className={mode === "team" ? "active" : ""} onClick={() => setMode("team")} type="button">团队模式</button>
+                                <button aria-pressed={mode === "quick"} className={mode === "quick" ? "active" : ""} onClick={() => setMode("quick")} type="button">工程师模式</button>
+                                <button aria-pressed={mode === "team"} className={mode === "team" ? "active" : ""} onClick={() => setMode("team")} type="button">开发团队</button>
                             </div>
-                            <button className="submit-project" disabled={busy || prompt.trim().length < 12}>{busy ? "正在创建" : "组建 Agent 团队 ↗"}</button>
+                            <button className="submit-project" disabled={busy || prompt.trim().length < 12}>{busy ? "正在创建" : mode === "team" ? "组建开发团队 ↗" : "交给 Alex 构建 ↗"}</button>
                         </div>
                         {error ? <p className="form-error" role="alert">{error}</p> : null}
                     </form>

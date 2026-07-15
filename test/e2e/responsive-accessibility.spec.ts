@@ -22,9 +22,37 @@ test("核心页面在四种评审宽度下可操作且无破坏性横向溢出",
         await expectNoPageOverflow(page);
 
         await page.goto(`/projects/${project.id}`);
-        await expect(page.getByRole("button", { name: "产物" })).toBeVisible();
-        await page.getByRole("button", { name: "产物" }).click();
+        if (width === 390) {
+            const taskCards = page.locator(".collaboration-tasks article");
+            await expect.poll(() => taskCards.count()).toBeGreaterThan(0);
+            const taskLayout = await taskCards.evaluateAll((cards) => cards.map((card) => {
+                const avatar = card.querySelector<HTMLElement>(".agent-avatar");
+                const content = card.querySelector<HTMLElement>(":scope > div");
+                const avatarStyle = avatar ? getComputedStyle(avatar) : null;
+                return {
+                    avatarDisplay: avatarStyle?.display,
+                    avatarPlaceItems: avatarStyle?.placeItems,
+                    cardFits: card.scrollWidth <= card.clientWidth,
+                    contentFits: content ? content.scrollWidth <= content.clientWidth : false
+                };
+            }));
+            expect(taskLayout).toEqual(taskLayout.map(() => ({
+                avatarDisplay: "grid",
+                avatarPlaceItems: "center",
+                cardFits: true,
+                contentFits: true
+            })));
+        }
+        if (width <= 720) {
+            await page.getByRole("button", { name: "应用", exact: true }).click();
+        } else {
+            await page.getByRole("button", { name: "收起详情" }).click();
+        }
+        const artifactTab = page.getByRole("navigation").getByRole("button", { name: "产物" });
+        await expect(artifactTab).toBeVisible();
+        await artifactTab.click();
         await expect(page.getByRole("button", { name: /产品规格/ })).toBeVisible();
+        if (width > 720) await page.getByRole("button", { name: "项目详情" }).click();
         await expect(page.getByRole("button", { name: "导出所选版本 ZIP" })).toBeVisible();
         await expect(page.getByText("公开分享已启用", { exact: true })).toBeVisible();
         await expectNoPageOverflow(page);

@@ -1,0 +1,2 @@
+DROP INDEX `runs_project_active_idx`;--> statement-breakpoint
+CREATE UNIQUE INDEX `runs_project_active_idx` ON `runs` (`project_id`) WHERE "runs"."status" in ('planning', 'awaiting_approval', 'queued', 'running', 'validating', 'repairing');

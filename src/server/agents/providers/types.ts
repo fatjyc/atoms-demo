@@ -1,7 +1,7 @@
 import type { z } from "zod";
 
 export type ProviderName = "openai" | "anthropic" | "mock";
-export type AgentTask = "planner" | "architect" | "builder" | "qa" | "repair";
+export type AgentTask = "team_leader" | "planner" | "architect" | "builder" | "qa" | "repair" | "run_summary";
 
 export interface GenerateObjectRequest<T> {
     task: AgentTask;

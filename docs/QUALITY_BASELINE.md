@@ -23,6 +23,19 @@
 | 公开 HTTPS | `https://atoms.43-167-6-245.sslip.io` | 通过，TLS、健康检查和公网核心流程正常 |
 | 真实模型 Smoke | OpenAI / gpt-5.4 / 快速模式 | 通过，Builder、Validation、QA、Snapshot 和真实交互完成 |
 
+## 开发协作工作台变更基线
+
+记录日期：2026-07-14
+
+在开始 `enhance-development-agent-collaboration` 前重新执行发布基线：
+
+- `pnpm typecheck`：通过。
+- `pnpm lint`：通过。
+- `pnpm test`：通过，9 个文件、39 个测试。
+- Next.js Webpack 生产构建：通过。
+- 核心浏览器集：认证、预览控制、响应式可访问性和版本流程通过；团队核心流程在 Next.js 冷编译时暴露默认 5 秒 `expect.poll` 等待不足，页面仍停留在“正在创建 Agent Run”，属于测试等待边界而非 Run 终态错误。
+- 基线加固：核心团队流程的 Run 创建/验证轮询使用显式 30 秒超时，覆盖开发服务器冷编译成本。
+
 ## 浏览器覆盖
 
 - 注册、重复邮箱、错误登录、退出、Session 恢复与过期。
@@ -32,3 +45,22 @@
 - ZIP 下载、公开分享创建/复制/访问/撤销和项目删除失效。
 - 跨工作区授权、错误 Token、私有数据投影、Cookie、响应头和预览隔离。
 - Run、Validation、恢复、分享和删除的重复提交保护。
+
+## LangGraph 迁移基线
+
+记录日期：2026-07-15
+
+开始 `migrate-agent-runtime-to-langgraph` 前，Typecheck、Lint 和 Vitest（17 个文件、61 个测试）通过。生产构建最初因构建进程访问磁盘 SQLite 出现锁竞争，现已改为 `SKIP_DB_MIGRATIONS=true` 时使用内存数据库。
+
+当前迁移候选已验证：
+
+- `pnpm typecheck`：通过。
+- `pnpm lint`：通过。
+- `pnpm test`：通过，19 个文件、76 个测试。
+- LangGraph 定向 Vitest：完整/精简团队、计划确认与调整、失败交接、Validation Resume、Repair 成功与耗尽、取消、总结降级、并发 Checkpoint、迭代和恢复扫描通过。
+- `pnpm build`：通过，构建阶段未访问磁盘业务数据库或 Checkpoint。
+- `pnpm test:e2e`：通过，28 条浏览器流程；包含团队/工程师协作、计划调整、Validation、Repair、排队取消、重新登录、390px 手机端、Artifact、版本与公开分享。
+
+Docker 隔离验收已覆盖全新数据卷、Validation 暂停期间容器重启、Resume 完成、保留卷强制重建和 legacy 回读；隔离容器与测试卷已清理。迁移后 OpenAI 工程师/团队 Smoke、角色覆盖和可靠 Token 元数据均通过。
+
+尚未作为本变更完成项：LangSmith 测试环境实网上传，以及用户在本地界面完成最终验收后再决定公开部署。

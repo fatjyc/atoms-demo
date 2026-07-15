@@ -5,7 +5,7 @@ import { getWorkspaceId } from "@/server/workspace-session";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const terminal = new Set(["completed", "failed", "cancelled"]);
+const terminal = new Set(["planning_failed", "completed", "failed", "cancelled"]);
 
 export async function GET(request: Request, { params }: { params: Promise<{ runId: string }> }) {
     const { runId } = await params;

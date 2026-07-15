@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SandpackWorkspace, type GeneratedFile } from "./sandpack-workspace";
 import { ArtifactContent } from "./artifact-content";
+import { CollaborationPanel, type CollaborationView } from "./collaboration-panel";
 
 const MonacoDiffViewer = dynamic(() => import("./monaco-viewers").then((module) => module.MonacoDiffViewer), {
     ssr: false,
@@ -13,7 +14,7 @@ const MonacoDiffViewer = dynamic(() => import("./monaco-viewers").then((module) 
 
 type AgentName = "planner" | "architect" | "builder" | "qa";
 type AgentStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
-type RunStatus = "queued" | "running" | "validating" | "repairing" | "completed" | "failed" | "cancelled";
+type RunStatus = "planning" | "awaiting_approval" | "planning_failed" | "queued" | "running" | "validating" | "repairing" | "completed" | "failed" | "cancelled";
 
 interface AgentState {
     id?: string;
@@ -98,7 +99,7 @@ const agentLabels: Record<AgentName, { title: string; detail: string }> = {
     qa: { title: "质量检查", detail: "根据产物和诊断验证结果" }
 };
 
-const activeRunStatuses = new Set<RunStatus>(["queued", "running", "validating", "repairing"]);
+const activeRunStatuses = new Set<RunStatus>(["planning", "awaiting_approval", "queued", "running", "validating", "repairing"]);
 
 const sourceTypeLabels: Record<SnapshotView["sourceType"], string> = {
     generation: "首次生成",
@@ -110,6 +111,9 @@ const sourceTypeLabels: Record<SnapshotView["sourceType"], string> = {
 const changeStatusLabels = { added: "新增", modified: "修改", removed: "删除" } as const;
 
 const runStatusLabels: Record<RunStatus, string> = {
+    planning: "Mike 正在制定开发计划",
+    awaiting_approval: "等待确认团队计划",
+    planning_failed: "团队计划生成失败",
     queued: "准备运行",
     running: "Agent 团队运行中",
     validating: "正在验证生成应用",
@@ -119,7 +123,7 @@ const runStatusLabels: Record<RunStatus, string> = {
     cancelled: "运行已取消"
 };
 
-export function ProjectClient({ project, mode, initialFiles, initialSnapshots, initialArtifacts, initialRun }: { project: { id: string; name: string; initialPrompt: string }; mode: "quick" | "team"; initialFiles: GeneratedFile[]; initialSnapshots: SnapshotView[]; initialArtifacts: ArtifactView[]; initialRun?: InitialRunView }) {
+export function ProjectClient({ project, mode, initialFiles, initialSnapshots, initialArtifacts, initialRun, collaborationEnabled = false, initialCollaboration }: { project: { id: string; name: string; initialPrompt: string }; mode: "quick" | "team"; initialFiles: GeneratedFile[]; initialSnapshots: SnapshotView[]; initialArtifacts: ArtifactView[]; initialRun?: InitialRunView; collaborationEnabled?: boolean; initialCollaboration?: CollaborationView }) {
     const started = useRef(false);
     const hasSnapshot = initialFiles.length > 0;
     const initialActiveRunId = initialRun && activeRunStatuses.has(initialRun.status) ? initialRun.id : undefined;
@@ -138,6 +142,9 @@ export function ProjectClient({ project, mode, initialFiles, initialSnapshots, i
     const [viewport, setViewport] = useState<"desktop" | "tablet" | "mobile">("desktop");
     const [previewRevision, setPreviewRevision] = useState(0);
     const [selectedChangePath, setSelectedChangePath] = useState<string>();
+    const [selectedCodePath, setSelectedCodePath] = useState<string>();
+    const [detailsOpen, setDetailsOpen] = useState(true);
+    const [mobileWorkspaceView, setMobileWorkspaceView] = useState<"conversation" | "app">("conversation");
     const [textDiff, setTextDiff] = useState<{ diff: string; original: string; modified: string; truncated: boolean; reason?: string }>();
     const [diffLoading, setDiffLoading] = useState(false);
     const [exportingSnapshotId, setExportingSnapshotId] = useState<string>();
@@ -219,7 +226,7 @@ export function ProjectClient({ project, mode, initialFiles, initialSnapshots, i
     }, [mode, project.id, resetAgents]);
 
     useEffect(() => {
-        if (hasSnapshot || runId || initialRun || started.current) return;
+        if (collaborationEnabled || hasSnapshot || runId || initialRun || started.current) return;
         started.current = true;
         fetch(`/api/projects/${project.id}`)
             .then(async (response) => {
@@ -238,7 +245,7 @@ export function ProjectClient({ project, mode, initialFiles, initialSnapshots, i
                 await startRun();
             })
             .catch((reason: Error) => setError(reason.message));
-    }, [applyPersistedRun, hasSnapshot, initialRun, loadProjectState, project.id, runId, startRun]);
+    }, [applyPersistedRun, collaborationEnabled, hasSnapshot, initialRun, loadProjectState, project.id, runId, startRun]);
 
     useEffect(() => {
         if (!runId) return;
@@ -257,6 +264,11 @@ export function ProjectClient({ project, mode, initialFiles, initialSnapshots, i
             setRunMeta({ provider: payload.provider, model: payload.model });
             setRunStatus("Agent 团队运行中");
         });
+        source.addEventListener("plan.created", () => setRunStatus("等待确认团队计划"));
+        source.addEventListener("plan.failed", () => setRunStatus("团队计划生成失败"));
+        const notifyCollaboration = () => window.dispatchEvent(new CustomEvent("atoms:collaboration-updated", { detail: { runId } }));
+        source.addEventListener("collaboration.message", notifyCollaboration);
+        source.addEventListener("collaboration.activity", notifyCollaboration);
         source.addEventListener("step.started", (event) => {
             if (!acceptEvent(event)) return;
             const payload = JSON.parse(event.data) as RunEventPayload;
@@ -452,14 +464,29 @@ export function ProjectClient({ project, mode, initialFiles, initialSnapshots, i
     }, [project.id]);
 
     return (
-        <main className="workspace-shell">
+        <main className={`workspace-shell mobile-view-${mobileWorkspaceView}`}>
             <header className="workspace-header">
                 <Link className="brand" href="/"><span className="atom-mark" aria-hidden="true" />Atoms Demo</Link>
-                <div><strong>{project.name}</strong><small>{mode === "team" ? "团队模式" : "快速模式"}</small></div>
-                <span className="run-state" role="status" aria-live="polite"><i className={error ? "failed" : ""} />{runStatus}</span>
+                <div><strong>{project.name}</strong><small>{mode === "team" ? "开发团队" : "工程师模式"}</small></div>
+                <div className="workspace-header-controls">
+                    <span className="run-state" role="status" aria-live="polite"><i className={error ? "failed" : ""} />{runStatus}</span>
+                    {collaborationEnabled ? <><div className="mobile-workspace-switch" aria-label="手机工作区视图"><button className={mobileWorkspaceView === "conversation" ? "active" : ""} onClick={() => setMobileWorkspaceView("conversation")}>会话</button><button className={mobileWorkspaceView === "app" ? "active" : ""} onClick={() => setMobileWorkspaceView("app")}>应用</button></div><button className="details-toggle" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((current) => !current)}>{detailsOpen ? "收起详情" : "项目详情"}</button></> : null}
+                </div>
             </header>
-            <section className="workspace-grid">
-                <aside className="agent-rail">
+            <section className={`workspace-grid${collaborationEnabled ? " collaboration-workspace" : ""}${!detailsOpen ? " details-collapsed" : ""}`}>
+                {collaborationEnabled && initialCollaboration ? <CollaborationPanel
+                    projectId={project.id}
+                    initial={initialCollaboration}
+                    mode={mode}
+                    autoStart={!hasSnapshot && !initialRun}
+                    activeRunId={runId}
+                    onRunStarted={(nextRunId) => { setRunId(nextRunId); setRunStatus(mode === "team" ? "Mike 正在制定开发计划" : "Alex 正在实现需求"); }}
+                    onCancelRun={cancelRun}
+                    onOpenArtifact={(artifactId) => { setSelectedArtifactId(artifactId); setActiveView("artifacts"); }}
+                    onOpenCode={(path) => { setSelectedCodePath(path); setActiveView("code"); }}
+                    onOpenChanges={() => setActiveView("changes")}
+                    onOpenPreview={() => setActiveView("preview")}
+                /> : <aside className="agent-rail">
                     <span className="eyebrow">Agent Run</span>
                     <div className="agent-sequence">
                         {agents.map((agent, index) => (
@@ -476,7 +503,7 @@ export function ProjectClient({ project, mode, initialFiles, initialSnapshots, i
                         {runMeta.inputTokens !== undefined || runMeta.outputTokens !== undefined ? <><span>TOKEN</span><code>{runMeta.inputTokens ?? "—"} 输入 / {runMeta.outputTokens ?? "—"} 输出</code></> : null}
                         {runId && !snapshotId && !error ? <button onClick={cancelRun}>取消运行</button> : null}
                     </div>
-                </aside>
+                </aside>}
                 <section className="workspace-canvas">
                     {error ? <div className="workspace-error-banner" role="alert">{error}</div> : null}
                     <nav>
@@ -513,7 +540,7 @@ export function ProjectClient({ project, mode, initialFiles, initialSnapshots, i
                             </div>
                         </div>
                     ) : files.length && activeView !== "artifacts" ? (
-                        <div className="sandpack-stage"><SandpackWorkspace key={`${previewRevision}:${files.map((file) => `${file.path}:${file.content}`).join("|")}`} files={files} view={activeView} viewport={viewport} onStatus={handlePreviewStatus} onValidation={runId ? handleValidation : undefined} /></div>
+                        <div className="sandpack-stage"><SandpackWorkspace key={`${previewRevision}:${files.map((file) => `${file.path}:${file.content}`).join("|")}`} files={files} view={activeView} viewport={viewport} selectedFilePath={selectedCodePath} onStatus={handlePreviewStatus} onValidation={runId ? handleValidation : undefined} /></div>
                     ) : activeView === "artifacts" && artifacts.length ? (
                         <div className="artifact-viewer">
                             <div className="artifact-index">
@@ -527,11 +554,11 @@ export function ProjectClient({ project, mode, initialFiles, initialSnapshots, i
                         <p>{activeView === "artifacts" ? "运行完成后，可在这里查看产品规格、架构、诊断与修复证据。" : "每个步骤的结果都会持久化为可检查的 Artifact。"}</p>
                         {error ? <div className="workspace-error">{error}</div> : null}
                     </div>}
-                    <div className="iteration-composer">
+                    {!collaborationEnabled ? <div className="iteration-composer">
                         <label htmlFor="iteration-request" role="status" aria-live="polite">{files.length ? previewStatus : "等待首个预览"}</label>
                         <textarea id="iteration-request" value={iterationRequest} onChange={(event) => setIterationRequest(event.target.value)} placeholder="例如：添加统计区域，并将整体视觉改为温暖的杂志风格…" disabled={!files.length || Boolean(runId)} />
                         <button onClick={submitIteration} disabled={!iterationRequest.trim() || Boolean(runId)}>开始迭代 ↗</button>
-                    </div>
+                    </div> : null}
                 </section>
                 <aside className="artifact-rail">
                     <span className="eyebrow">当前需求</span>

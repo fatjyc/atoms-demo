@@ -9,15 +9,18 @@ docker compose ps
 curl --fail http://127.0.0.1:3000/api/health
 ```
 
+宿主机 `3000` 已被本地开发服务占用时，可使用 `HOST_PORT=3200 docker compose up --build -d`；容器内部仍监听 `3000`。
+
 应用使用 Next.js Standalone 输出，容器内以非 Root `nextjs` 用户运行。数据库位于 `/app/data/atoms-demo.db`，由 `atoms-demo-data` 命名卷持久化。首次访问数据库时自动执行 Drizzle Migration。
 
 ## 持久化验收
 
 1. 启动 Compose 并注册测试账号。
 2. 创建项目并完成至少一个 Snapshot。
-3. 执行 `docker compose up --build -d --force-recreate app`，不要删除命名卷。
-4. 等待健康检查通过。
-5. 重新登录并确认项目、Run、Artifact、Snapshot 和 Share 仍然存在。
+3. 确认项目会话、计划、任务和 Activity 已出现。
+4. 执行 `docker compose up --build -d --force-recreate app`，不要删除命名卷。
+5. 等待健康检查通过。
+6. 重新登录并确认会话、任务、Activity、Run、Artifact、Snapshot 和 Share 仍然存在。
 
 只有明确需要清空数据时才执行：
 
@@ -32,8 +35,19 @@ DATABASE_PATH=/app/data/atoms-demo.db
 COOKIE_SECURE=true
 PUBLIC_APP_URL=https://你的公开域名
 AI_PROVIDER=mock|openai|anthropic
+AGENT_COLLABORATION_ENABLED=true
+AGENT_RUNTIME=langgraph
+MAX_PROVIDER_CALLS_PER_RUN=12
+MAX_PROVIDER_TOKENS_PER_RUN=120000
 AI_BASE_URL=https://可选的统一模型网关
+LANGSMITH_TRACING=false
 ```
+
+`AGENT_RUNTIME` 默认使用 `langgraph`。出现运行时阻断问题时可以临时切换为 `legacy` 并重启，业务 Run、任务、Artifact 和 Snapshot 数据无需回滚；禁止对同一 Run 做双跑。LangGraph Checkpoint 使用同一个 `DATABASE_PATH`，因此必须与业务数据库一起保留数据卷。
+
+五个稳定角色支持独立覆盖：`AGENT_LEADER_*`、`AGENT_PRODUCT_*`、`AGENT_ARCHITECT_*`、`AGENT_ENGINEER_*`、`AGENT_QUALITY_*`。只覆盖某一角色时，其他角色继续回退 `AI_PROVIDER` 和厂商默认模型，全部调用仍共享 Run 级预算。
+
+LangSmith 默认关闭。测试环境需要同时提供 `LANGSMITH_TRACING=true` 和 `LANGSMITH_API_KEY` 才会启用；公开环境建议保持关闭。Trace 上传失败不会改变 Run 状态。
 
 选择 OpenAI 或 Anthropic 时必须填写对应 API Key 和模型名称。可使用 `OPENAI_BASE_URL` 或 `ANTHROPIC_BASE_URL` 配置厂商专用网关，也可使用共享的 `AI_BASE_URL` 或兼容别名 `BASE_URL`。优先级为厂商专用变量、`AI_BASE_URL`、`BASE_URL`、SDK 官方默认地址。公开评审地址不应要求访问者提供密钥。
 
@@ -48,11 +62,12 @@ AI_BASE_URL=https://可选的统一模型网关
 
 当前服务器部署使用 `deploy/Caddyfile`，由 Caddy 将 HTTPS 请求反向代理到只监听 `127.0.0.1:3000` 的应用容器。Docker 日志限制为单文件 10 MB、最多保留 3 个文件。
 
-应用容器限制为 1.5 CPU、2 GB 内存和 256 个 PID。公开环境使用 Mock Provider，不产生外部模型费用；真实模型只用于受控 Smoke Test。
+应用容器限制为 1.5 CPU、2 GB 内存和 256 个 PID。协作模式按依赖串行调用 Provider，SQLite 只运行单应用实例；公开环境可使用 Mock Provider控制费用，真实模型只用于受控 Smoke Test。
 
 ## 当前验证状态
 
 - 本地 Next.js 生产构建：通过。
+- LangGraph 本地 Mock 流程：工程师/团队计划暂停恢复、计划调整、Repair、取消和缺失 Checkpoint 安全失败均已通过 Vitest。
 - Docker 镜像构建：通过，使用 Node.js 24 多阶段构建和 Next.js Standalone 输出。
 - 自动迁移与健康检查：通过；全新命名卷首次访问 `/api/health` 后创建数据库并应用全部 Drizzle Migration。
 - 非 Root 运行：通过；运行容器用户为 `nextjs`，UID/GID 为 `1001/1001`。

@@ -18,13 +18,22 @@ test("公开 Snapshot 分享可创建、查看、隔离并撤销", async ({ brow
     expect(JSON.stringify(publicBody)).not.toContain("initialPrompt");
     expect(JSON.stringify(publicBody)).not.toContain("workspaceId");
     expect(JSON.stringify(publicBody)).not.toContain("artifacts");
+    expect(JSON.stringify(publicBody)).not.toContain("conversation");
+    expect(JSON.stringify(publicBody)).not.toContain("messages");
+    expect(JSON.stringify(publicBody)).not.toContain("plans");
+    expect(JSON.stringify(publicBody)).not.toContain("agentTasks");
+    expect(JSON.stringify(publicBody)).not.toContain("activities");
+    expect(JSON.stringify(publicBody)).not.toContain("idempotencyKey");
+    expect(JSON.stringify(publicBody)).not.toContain("metadataJson");
     expect((await request.get("/api/public/shares/not-a-real-token")).status()).toBe(404);
 
     const publicContext = await browser.newContext();
     const publicPage = await publicContext.newPage();
     await publicPage.goto(`/share/${token}`);
     await expect(publicPage.getByText("公开快照 v1", { exact: false })).toBeVisible();
-    await publicPage.getByRole("button", { name: "手机" }).click();
+    const mobileButton = publicPage.getByRole("button", { name: "手机" });
+    await mobileButton.evaluate((element: HTMLButtonElement) => element.click());
+    await expect(mobileButton).toHaveAttribute("aria-pressed", "true");
     await expect(publicPage.locator(".sandpack-viewport.mobile")).toBeVisible();
 
     const visitorContext = await browser.newContext();

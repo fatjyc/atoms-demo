@@ -35,8 +35,8 @@ export async function login(page: Page, account: TestAccount) {
 
 export async function createProject(page: Page, prompt: string, mode: "quick" | "team" = "team") {
     await page.getByLabel("你想构建什么？").fill(prompt);
-    await page.getByRole("button", { name: mode === "team" ? "团队模式" : "快速模式" }).click();
-    await page.getByRole("button", { name: "组建 Agent 团队 ↗" }).click();
+    await page.getByRole("button", { name: mode === "team" ? "开发团队" : "工程师模式", exact: true }).click();
+    await page.getByRole("button", { name: mode === "team" ? "组建开发团队 ↗" : "交给 Alex 构建 ↗" }).click();
     await expect(page).toHaveURL(/\/projects\//, { timeout: 20_000 });
 }
 

@@ -26,7 +26,7 @@ test("代码文件、设备尺寸、刷新和独立预览均绑定当前 Snapsho
     await page.getByRole("button", { name: "刷新", exact: true }).click();
     await expect(page.locator(".sandpack-stage iframe")).toBeVisible();
 
-    await page.getByRole("button", { name: "代码" }).click();
+    await page.getByRole("navigation").getByRole("button", { name: "代码" }).click();
     await expect(page.getByRole("complementary", { name: "生成文件列表" })).toBeVisible();
     const stageHeight = (await page.locator(".sandpack-stage").boundingBox())!.height;
     const codeHeight = (await page.locator(".generated-code-workspace").boundingBox())!.height;
@@ -38,7 +38,7 @@ test("代码文件、设备尺寸、刷新和独立预览均绑定当前 Snapsho
     await expect(page.getByRole("button", { name: "/styles.css" })).toHaveClass(/active/);
     await expect(page.getByRole("region", { name: "只读源码 /styles.css" })).toBeVisible();
 
-    await page.getByRole("button", { name: "预览" }).click();
+    await page.getByRole("navigation").getByRole("button", { name: "预览" }).click();
     const popupPromise = page.waitForEvent("popup");
     await page.getByRole("link", { name: "新窗口" }).click();
     const popup = await popupPromise;

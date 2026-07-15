@@ -21,6 +21,22 @@ test("私有项目和 Run 接口严格隔离工作区", async ({ browser, reques
         expect(unauthenticatedProject.status()).toBe(401);
         const crossWorkspaceProject = await visitorPage.request.get(`/api/projects/${project.id}`);
         expect(crossWorkspaceProject.status()).toBe(404);
+        expect((await request.get(`/api/projects/${project.id}/conversation`)).status()).toBe(401);
+        expect((await visitorPage.request.get(`/api/projects/${project.id}/conversation`)).status()).toBe(404);
+        expect((await visitorPage.request.post(`/api/projects/${project.id}/conversation`, {
+            data: { content: "@Alex 尝试修改其他工作区项目", mode: "quick", idempotencyKey: "cross-workspace-message" }
+        })).status()).toBe(404);
+        expect((await visitorPage.request.post(`/api/projects/${project.id}/plans/00000000-0000-4000-8000-000000000000/approve`)).status()).toBe(404);
+        expect((await visitorPage.request.post(`/api/projects/${project.id}/plans/00000000-0000-4000-8000-000000000000/adjust`, {
+            data: { content: "请求调整其他工作区计划", mode: "team", idempotencyKey: "cross-workspace-plan" }
+        })).status()).toBe(404);
+        expect((await visitorPage.request.post(`/api/projects/${project.id}/conversation/messages/00000000-0000-4000-8000-000000000000/run`)).status()).toBe(404);
+
+        const invalidMessage = await ownerPage.request.post(`/api/projects/${project.id}/conversation`, {
+            data: { content: "短", mode: "quick", idempotencyKey: "invalid-message" }
+        });
+        expect(invalidMessage.status()).toBe(400);
+        await expect(invalidMessage.json()).resolves.toMatchObject({ error: expect.any(String) });
 
         const runResponse = await ownerPage.request.post(`/api/projects/${project.id}/runs`, {
             data: { mode: "quick" }

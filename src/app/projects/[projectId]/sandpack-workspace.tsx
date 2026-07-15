@@ -45,7 +45,7 @@ function DiagnosticsObserver({ onStatus, onValidation }: { onStatus: (status: st
     return null;
 }
 
-export function SandpackWorkspace({ files, view, viewport, onStatus, onValidation }: { files: GeneratedFile[]; view: "preview" | "code"; viewport: "desktop" | "tablet" | "mobile"; onStatus: (status: string) => void; onValidation?: (result: { valid: boolean; stage: "compile"; diagnostics: Array<{ severity: "error"; message: string }> }) => void }) {
+export function SandpackWorkspace({ files, view, viewport, selectedFilePath, onStatus, onValidation }: { files: GeneratedFile[]; view: "preview" | "code"; viewport: "desktop" | "tablet" | "mobile"; selectedFilePath?: string; onStatus: (status: string) => void; onValidation?: (result: { valid: boolean; stage: "compile"; diagnostics: Array<{ severity: "error"; message: string }> }) => void }) {
     const sandpackFiles = Object.fromEntries(files.map((file) => [file.path, { code: file.content, readOnly: true }]));
     return (
         <SandpackProvider
@@ -61,7 +61,7 @@ export function SandpackWorkspace({ files, view, viewport, onStatus, onValidatio
                         <SandpackPreview showOpenInCodeSandbox={false} showRefreshButton />
                     </SandpackLayout>
                 ) : (
-                    <MonacoCodeWorkspace files={files} />
+                    <MonacoCodeWorkspace key={selectedFilePath ?? "default"} files={files} initialPath={selectedFilePath} />
                 )}
             </div>
         </SandpackProvider>

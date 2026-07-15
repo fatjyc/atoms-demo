@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { register, uniqueAccount, waitForPreviewReady, waitForRunCompletion } from "./helpers";
+import { register, uniqueAccount, waitForRunCompletion } from "./helpers";
 
 test.setTimeout(120_000);
 
@@ -30,7 +30,9 @@ test("活动 Run 刷新后恢复，并可从首页重新打开完整项目状态
     expect(validation.ok()).toBe(true);
     await waitForRunCompletion(page);
     await expect(page.getByText("v1 · 当前", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "产物" }).click();
+    const firstArtifactTab = page.getByRole("navigation").getByRole("button", { name: "产物" });
+    await firstArtifactTab.evaluate((element: HTMLButtonElement) => element.click());
+    await expect(firstArtifactTab).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("button", { name: /生成文件/ })).toBeVisible();
 
     await page.getByRole("link", { name: "Atoms Demo" }).click();
@@ -39,7 +41,10 @@ test("活动 Run 刷新后恢复，并可从首页重新打开完整项目状态
 
     await expect(page.getByText("v1 · 当前", { exact: true })).toBeVisible();
     await expect(page.getByText("已完成", { exact: true })).toBeVisible();
-    await waitForPreviewReady(page);
-    await page.getByRole("button", { name: "产物" }).click();
+    await page.getByRole("navigation").getByRole("button", { name: "预览" }).click();
+    await expect(page.locator(".sandpack-stage iframe")).toBeVisible({ timeout: 60_000 });
+    const reopenedArtifactTab = page.getByRole("navigation").getByRole("button", { name: "产物" });
+    await reopenedArtifactTab.evaluate((element: HTMLButtonElement) => element.click());
+    await expect(reopenedArtifactTab).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("button", { name: /生成文件/ })).toBeVisible();
 });

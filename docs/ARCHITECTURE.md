@@ -9,23 +9,28 @@ Atoms Demo 的核心不是“展示一段模型输出”，而是让每次生成
 ```text
 浏览器
   ├─ 注册 / 项目首页
-  ├─ Agent 工作台
+  ├─ 持续协作会话与 Agent 工作台
   ├─ Sandpack 隔离预览
   ├─ Snapshot Diff / 导出 / 分享
   └─ 公开只读分享页
         │
 Next.js Node Runtime
   ├─ Workspace 鉴权 API
-  ├─ Agent Orchestrator
+  ├─ LangGraph 团队图 / 工程师图
+  ├─ Agent Registry / 统一执行器 / HandoffContext
   ├─ Validation / QA / Repair
+  ├─ 可选 LangSmith Trace Sink
   ├─ Snapshot / Diff / ZIP / Share 服务
   └─ SSE 事件流
         │
 SQLite + Drizzle
   ├─ 用户与 Session
+  ├─ 项目会话、消息、计划、任务、依赖、Activity
   ├─ 项目、Run、Step、Artifact、Event
   ├─ Snapshot 版本链
   └─ Snapshot Share
+SQLite LangGraph Checkpoint
+  └─ 节点位置、Interrupt、Resume 与重试控制状态
 ```
 
 ## 主要技术决策
@@ -35,6 +40,9 @@ SQLite + Drizzle
 | 宿主应用 | Next.js + React + TypeScript | 单仓库覆盖界面、API、SSE 和模型调用 |
 | 状态来源 | SQLite + Drizzle | 适合单实例 Demo，部署简单且可持久化 |
 | Agent 输出 | Zod 结构化对象 | 失败可明确终止，避免把任意文本当作应用状态 |
+| Agent 运行时 | LangGraph JS + SQLite Checkpoint | 两种模式共享暂停、恢复、取消和重启语义 |
+| Agent 边界 | 稳定 Registry + 角色级 Provider | Prompt、Schema、上下文和产物权限独立可测 |
+| Trace | 默认 No-op，可选 LangSmith | 白名单投影，Trace 故障不影响业务终态 |
 | 实时更新 | 持久化事件 + SSE | 支持序号重放和刷新恢复 |
 | 生成运行环境 | Sandpack React/Vite | 安全、快速，但不执行生成的服务端代码 |
 | 版本模型 | 不可变 Snapshot | 历史预览、恢复、导出和分享语义稳定 |
@@ -42,9 +50,10 @@ SQLite + Drizzle
 
 ## Agent 编排
 
-快速模式创建 Builder、QA Step；团队模式按顺序创建 Planner、Architect、Builder、QA Step。每个状态转换先在事务中写入数据库，再向 SSE 客户端可见。
+工程师模式内部兼容旧值 `quick`，图只创建 Alex、Validation、Quinn、Repair 和 Alex 汇报节点。开发团队图由 Mike 先生成最多 8 项、最大依赖深度 4 的 `TeamPlan`；计划写入业务库后触发 Interrupt，用户确认后才物化 Step，并按依赖串行执行 Emma、Bob、Alex、Quinn 和 Mike 真实模型汇报。简单修改可以跳过产品与架构角色，但必须保留质量门禁和负责人汇报。
 
 ```text
+planning -> awaiting_approval -> running
 queued
   -> running
   -> validating
@@ -55,7 +64,11 @@ queued
 任意活动状态 -> cancelled
 ```
 
-Run 记录 Provider、模型、父 Snapshot、Token、开始/结束时间和终态。Step、Artifact 与 Event 在同一关键事务中提交；事件序号在 Run 内单调递增。
+`runId` 同时作为 LangGraph `thread_id`。Graph State 只保存稳定 ID、恢复信号、修复次数和终态引用，不保存完整文件、完整 Artifact、Cookie、密钥或私有日志。现有业务表仍是客户端投影和授权的唯一事实来源；Checkpoint 只负责流程控制。
+
+启动时恢复扫描只继续 `planning`、`queued`、`running` 和 `repairing` Run；`awaiting_approval` 与 `validating` 保持暂停。旧活动 Run 若没有 Checkpoint，会安全失败并提示重新发起，不猜测已经发生的 Provider 副作用。
+
+每个专业任务启动前构造最小 `HandoffContext`，只包含用户目标、确认计划、允许共享的前序 Artifact、当前 Snapshot 文件和真实诊断。Provider 不能直接伪造 Activity；服务端根据真实保存、文件变化、验证和交接动作生成白名单事件。Run 与任务记录 Provider、模型、耗时和 Provider 确认返回的 Token；缺少可靠用量时不展示估算。
 
 ## 生成文件协议
 
@@ -99,11 +112,14 @@ ZIP 始终从不可变 Snapshot 生成，包含规范化源码、Vite 项目元�
 - `users`、`sessions`、`workspaces`
 - `projects`
 - `runs`、`run_steps`、`run_events`
+- `project_conversations`、`project_messages`
+- `team_plans`、`agent_tasks`、`agent_task_dependencies`、`agent_activities`
 - `artifacts`
 - `snapshots`
 - `snapshot_shares`
+- LangGraph 自维护的 `checkpoints`、`checkpoint_writes` 等控制表
 
-关键约束包括邮箱唯一、Run 内 Step/Event 序号唯一、项目版本号唯一、同一项目仅一个活动 Run、同一 Snapshot 仅一个有效分享。
+关键约束包括邮箱唯一、会话消息/Activity 稳定序号、Run 内 Step/Event 序号唯一、项目版本号唯一、同一项目仅一个活动 Run 或待确认计划、同一 Snapshot 仅一个有效分享。
 
 ## 安全边界
 

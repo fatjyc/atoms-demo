@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { fileSetSchema, patchSetSchema } from "../src/server/agents/schemas";
+import { teamPlanSchema } from "../src/shared/schemas/collaboration";
 import { MockProvider } from "../src/server/agents/providers/mock";
 
 describe("Mock Provider 场景", () => {
@@ -73,6 +74,30 @@ describe("Mock Provider 场景", () => {
             schema: fileSetSchema,
             system: "测试",
             prompt: "[mock:invalid] 创建任务应用"
+        })).rejects.toThrow();
+    });
+
+    test("团队场景可区分精简计划、规划失败和开发交接失败", async () => {
+        const compact = await provider.generateObject({
+            task: "team_leader",
+            schema: teamPlanSchema,
+            system: "测试",
+            prompt: "[mock:compact-team] 增加一个筛选按钮"
+        });
+        expect(compact.data.tasks.map((task) => task.role)).toEqual(["engineer", "quality", "leader"]);
+
+        await expect(provider.generateObject({
+            task: "team_leader",
+            schema: teamPlanSchema,
+            system: "测试",
+            prompt: "[mock:plan-failed] 创建团队应用"
+        })).rejects.toThrow();
+
+        await expect(provider.generateObject({
+            task: "builder",
+            schema: fileSetSchema,
+            system: "测试",
+            prompt: "[mock:handoff-failed] 创建团队应用"
         })).rejects.toThrow();
     });
 });

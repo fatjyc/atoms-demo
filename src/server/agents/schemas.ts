@@ -84,9 +84,20 @@ export const patchSetSchema = z.object({
     summary: z.string()
 });
 
+export const runSummarySchema = z.object({
+    status: z.enum(["completed", "failed", "cancelled"]),
+    headline: z.string().min(1).max(160),
+    summary: z.string().min(1).max(2000),
+    completedItems: z.array(z.string().min(1).max(300)).max(12),
+    validationSummary: z.string().min(1).max(800),
+    unfinishedItems: z.array(z.string().min(1).max(300)).max(12),
+    nextSteps: z.array(z.string().min(1).max(300)).max(8)
+});
+
 export type ProductSpec = z.infer<typeof productSpecSchema>;
 export type AppPlan = z.infer<typeof appPlanSchema>;
 export type FileSet = z.infer<typeof fileSetSchema>;
 export type QAReport = z.infer<typeof qaReportSchema>;
 export type PatchSet = z.infer<typeof patchSetSchema>;
 export type ValidationResult = z.infer<typeof validationResultSchema>;
+export type RunSummary = z.infer<typeof runSummarySchema>;

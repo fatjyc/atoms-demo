@@ -5,6 +5,9 @@ import { getWorkspaceId } from "@/server/workspace-session";
 import { parseStoredFiles } from "@/server/agents/file-protocol";
 import { classifySnapshotChanges } from "@/server/agents/snapshot-diff";
 import { ProjectClient } from "./project-client";
+import { getProjectCollaboration } from "@/server/agents/collaboration-repository";
+import { projectCollaborationProjection } from "@/server/agents/collaboration-projection";
+import { isAgentCollaborationEnabled } from "@/server/features";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -48,6 +51,8 @@ export default async function ProjectPage({
         createdAt: item.artifact.createdAt.toISOString()
     }));
     const latestRunArtifacts = latestArtifacts;
+    const collaborationEnabled = isAgentCollaborationEnabled();
+    const collaboration = collaborationEnabled ? getProjectCollaboration(project.id, workspaceId) : undefined;
     const initialRun = latestRun ? {
         id: latestRun.id,
         status: latestRun.status,
@@ -74,6 +79,8 @@ export default async function ProjectPage({
             initialSnapshots={initialSnapshots}
             initialArtifacts={initialArtifacts}
             initialRun={initialRun}
+            collaborationEnabled={collaborationEnabled}
+            initialCollaboration={collaboration ? projectCollaborationProjection(collaboration) : undefined}
         />
     );
 }

@@ -7,3 +7,4 @@ allowBuilds:
   unrs-resolver: true
 minimumReleaseAgeExclude:
   - rulesync@8.27.0
+  - langsmith@0.8.2

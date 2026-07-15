@@ -15,7 +15,7 @@ test("Session 失效时创建项目会返回登录界面", async ({ page, contex
     await register(page, uniqueAccount("expired"));
     await page.getByLabel("你想构建什么？").fill("创建一个用于验证 Session 失效状态的任务应用");
     await context.clearCookies();
-    await page.getByRole("button", { name: "组建 Agent 团队 ↗" }).click();
+    await page.getByRole("button", { name: "组建开发团队 ↗" }).click();
 
     await expect(page.getByText("登录已过期，请重新登录", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "创建账号并进入 →" })).toBeVisible();

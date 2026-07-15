@@ -1,15 +1,19 @@
 # Atoms Demo
 
-Atoms Demo 是一个透明、可验证、可自我修复的 AI Agent 应用生成平台。用户描述产品需求后，系统通过 Planner、Architect、Builder、QA 与 Repair Agent 生成结构化产物、多文件 React 应用和可交互预览，并以不可变 Snapshot 支持迭代、差异检查、恢复、ZIP 导出和公开分享。
+Atoms Demo 是一个透明、可介入、可验证的开发型 AI Agent 工作台。用户在持续项目会话中描述需求，由 Mike 负责人协调 Emma 产品经理、Bob 架构师、Alex 工程师和 Quinn 质量工程师，生成可运行 React 应用，并以不可变 Snapshot 支持迭代、Diff、恢复、ZIP 导出和公开分享。
 
 在线 Demo：https://atoms.43-167-6-245.sslip.io
 
 ## 已实现能力
 
 - 邮箱密码注册、登录、退出、30 天服务端 Session 与个人 Workspace 隔离。
-- 快速模式：Builder → Validator → QA；团队模式：Planner → Architect → Builder → Validator → QA。
-- SQLite + Drizzle 持久化 Run、Step、Artifact、事件、Validation、Snapshot 和 Share。
+- 工程师模式：Alex 直接实现、Quinn 验证；开发团队模式：Mike 先规划，用户确认后按依赖委派专业成员。
+- 两种模式统一运行在持久化 LangGraph 上，计划确认、浏览器 Validation、取消和进程重启都通过 SQLite Checkpoint 恢复。
+- Mike、Emma、Bob、Alex、Quinn 使用独立 Agent 定义、结构化 Schema、Artifact 权限和可选角色级 Provider/模型。
+- 持久项目会话、`@Agent` 提及、计划调整、运行期间消息排队、任务卡、交接与负责人总结。
+- SQLite + Drizzle 持久化会话、消息、计划、任务、Activity、Run、Artifact、Snapshot 和 Share。
 - 单调递增 SSE 事件、断线重放、刷新恢复、取消和明确终态。
+- 单项目活动 Run 唯一、最多 8 个团队任务、最大 4 层交接、最多两次修复，以及 Provider 调用与可靠 Token 预算。
 - 受约束的 React + TypeScript 文件协议、依赖白名单和 Sandpack 隔离预览。
 - ProductSpec、AppPlan、FileSet、Validation、QAReport 与 PatchSet 中文结构化视图。
 - 最多两次自动修复，并保留成功或耗尽时的完整诊断证据。
@@ -24,7 +28,9 @@ Atoms Demo 是一个透明、可验证、可自我修复的 AI Agent 应用生�
 | 全栈框架 | Next.js 16、React 19、TypeScript |
 | 数据与迁移 | SQLite、Drizzle ORM |
 | Agent 输出 | Zod 结构化 Schema |
+| Agent 运行时 | LangGraph JS + SQLite Checkpoint |
 | 模型 Provider | OpenAI、Anthropic、确定性 Mock |
+| 可选追踪 | LangSmith（默认关闭、白名单过滤） |
 | 实时进度 | 持久化事件 + Server-Sent Events |
 | 生成应用运行 | Sandpack React/Vite Sandbox |
 | 测试 | Vitest、Playwright |
@@ -53,9 +59,15 @@ pnpm dev
 
 ```dotenv
 AI_PROVIDER=mock
+AGENT_COLLABORATION_ENABLED=true
+AGENT_RUNTIME=langgraph
 DATABASE_PATH=./data/atoms-demo.db
 COOKIE_SECURE=false
 ```
+
+`AGENT_RUNTIME=legacy` 只用于应急回滚；同一 Run 不会同时执行两套运行时。可以使用 `AGENT_LEADER_PROVIDER/MODEL`、`AGENT_PRODUCT_PROVIDER/MODEL`、`AGENT_ARCHITECT_PROVIDER/MODEL`、`AGENT_ENGINEER_PROVIDER/MODEL`、`AGENT_QUALITY_PROVIDER/MODEL` 覆盖单个角色，留空时回退全局配置。
+
+LangSmith 默认关闭。仅在测试环境显式设置 `LANGSMITH_TRACING=true`、`LANGSMITH_API_KEY` 和可选 `LANGSMITH_PROJECT` 后启用；Trace 只上传运行标识、角色、节点、模型、数量和清洗后的错误分类。
 
 使用真实模型时二选一：
 
@@ -87,7 +99,7 @@ pnpm build
 pnpm test:e2e
 ```
 
-E2E 会创建独立 SQLite 数据库并使用 Mock Provider，覆盖注册、团队生成、交互预览、迭代、Diff、恢复、修复、导出、分享、重新登录、响应式、授权和重复提交。
+E2E 会创建独立 SQLite 数据库并使用 Mock Provider，覆盖工程师/团队协作、计划调整确认、任务交接、排队迭代、取消、重新登录、交互预览、Diff、恢复、修复、导出、分享、响应式、授权和并发提交。
 
 ## Docker Compose
 
@@ -112,13 +124,12 @@ docker compose down --volumes
 
 ## 三分钟演示
 
-1. 注册账号，选择团队模式。
+1. 注册账号，选择“开发团队”。
 2. 输入：`创建一个个人阅读管理应用，包含搜索、状态筛选和每周阅读进度。`
-3. 查看四个 Agent 状态与 ProductSpec、AppPlan、FileSet、QAReport。
-4. 在预览中点击按钮，切换代码、设备和独立预览。
-5. 输入：`添加紧凑的统计区域，并允许我直接将一本书标记为已完成。`
-6. 查看 v2 与父版本 Diff，预览 v1，再恢复为新的头版本。
-7. 导出所选 Snapshot ZIP，或创建、复制、打开并撤销公开分享。
+3. 查看 Mike 的计划，补充约束后生成 v2 计划并确认执行。
+4. 观察 Emma → Bob → Alex → Quinn → Mike 的任务交接与真实 Activity。
+5. 在预览中操作生成应用，再发送后续修改并查看 v2 Diff。
+6. 展示代码、结构化产物、版本恢复、ZIP 和公开分享。
 
 完整讲解见 [演示脚本](./docs/DEMO_SCRIPT.md)。
 
@@ -145,6 +156,8 @@ docker compose down --volumes
 
 - 仅生成前端 React + TypeScript 应用，不提供服务端代码、数据库或任意 npm 环境。
 - SQLite 按单实例部署设计，不支持多个应用容器同时写同一数据库文件。
+- LangGraph Checkpoint 与业务表位于同一 SQLite 文件，但业务表始终是 Run、任务、Artifact、Validation 和 Snapshot 的事实来源。
 - Sandpack 诊断不等同于完整容器构建，但成功 Snapshot、导出和分享均经过同一文件协议校验。
 - 当前没有邮箱验证、找回密码、OAuth、组织协作和计费。
 - 真实 Provider 的稳定性、速率限制和费用取决于部署者配置。
+- 当前只启用开发角色，不包含数据分析、深度研究、SEO、广告或任意自定义 Agent。

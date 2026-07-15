@@ -30,7 +30,7 @@ test("迭代、历史预览、Diff、恢复和刷新保持不可变版本", asyn
     const stateAfterPreview = await (await page.request.get(`/api/projects/${project.id}`)).json() as { project: { currentSnapshotId: string } };
     expect(stateAfterPreview.project.currentSnapshotId).toBe(stateBefore.project.currentSnapshotId);
 
-    await page.getByRole("button", { name: "变更" }).click();
+    await page.getByRole("navigation").getByRole("button", { name: "变更" }).click();
     await page.getByRole("button", { name: /App\.tsx/ }).click();
     await expect(page.locator(".monaco-diff-editor .monaco-diff-editor")).toBeVisible({ timeout: 15_000 });
 

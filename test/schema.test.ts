@@ -1,6 +1,23 @@
 import { getTableName } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
-import { artifacts, projects, runEvents, runs, runSteps, sessions, snapshotShares, snapshots, users, workspaces } from "../src/server/db/schema";
+import {
+    agentActivities,
+    agentTaskDependencies,
+    agentTasks,
+    artifacts,
+    projectConversations,
+    projectMessages,
+    projects,
+    runEvents,
+    runs,
+    runSteps,
+    sessions,
+    snapshotShares,
+    snapshots,
+    teamPlans,
+    users,
+    workspaces
+} from "../src/server/db/schema";
 
 describe("数据库 Schema", () => {
     test("包含 Agent 工作流需要的核心数据表", () => {
@@ -15,6 +32,17 @@ describe("数据库 Schema", () => {
             "snapshots",
             "snapshot_shares",
             "run_events"
+        ]);
+    });
+
+    test("包含开发协作会话、计划、任务和 Activity 数据表", () => {
+        expect([projectConversations, projectMessages, teamPlans, agentTasks, agentTaskDependencies, agentActivities].map(getTableName)).toEqual([
+            "project_conversations",
+            "project_messages",
+            "team_plans",
+            "agent_tasks",
+            "agent_task_dependencies",
+            "agent_activities"
         ]);
     });
 });

@@ -231,7 +231,7 @@ describe("Agent 编排集成", () => {
         expect(getRun(runId)?.status).toBe("cancelled");
         expect(getRunSteps(runId).every((step) => step.status === "cancelled")).toBe(true);
         expect(getRunArtifacts(runId)).toHaveLength(0);
-        expect(listRunEvents(runId).map((event) => event.eventType)).toEqual(["run.started", "step.started", "run.cancelled"]);
+        expect(listRunEvents(runId).map((event) => event.eventType)).toEqual(["run.started", "step.started", "provider.started", "run.cancelled", "provider.completed"]);
     });
 
     test("Schema 失败会同时结束当前 Step 和 Run", async () => {
