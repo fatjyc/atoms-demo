@@ -2,11 +2,10 @@
 
 Atoms Demo 是一个透明、可介入、可验证的开发型 AI Agent 工作台。用户在持续项目会话中描述需求，由 Mike 负责人协调 Emma 产品经理、Bob 架构师、Alex 工程师和 Quinn 质量工程师，生成可运行 React 应用，并以不可变 Snapshot 支持迭代、Diff、恢复、ZIP 导出和公开分享。
 
-在线 Demo：https://atoms.43-167-6-245.sslip.io
-
 ## 已实现能力
 
 - 邮箱密码注册、登录、退出、30 天服务端 Session 与个人 Workspace 隔离。
+- 公开 Demo 支持受邀邮箱白名单、账号体验点、来源限速、全站并发与每日预算，以及可立即暂停注册或新 Run 的止损开关。
 - 工程师模式：Alex 直接实现、Quinn 验证；开发团队模式：Mike 先规划，用户确认后按依赖委派专业成员。
 - 两种模式统一运行在持久化 LangGraph 上，计划确认、浏览器 Validation、取消和进程重启都通过 SQLite Checkpoint 恢复。
 - Mike、Emma、Bob、Alex、Quinn 使用独立 Agent 定义、结构化 Schema、Artifact 权限和可选角色级 Provider/模型。
@@ -108,7 +107,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Compose 将数据库挂载到命名卷 `atoms-demo-data`，容器健康检查访问 `/api/health`。公开 HTTPS 部署必须设置 `COOKIE_SECURE=true`。
+Compose 将数据库挂载到命名卷 `atoms-demo-data`，容器健康检查访问 `/api/health`。公开 HTTPS 部署必须设置 `COOKIE_SECURE=true`，并按 `docs/DEPLOYMENT.md` 配置注册白名单和防滥用预算。
 
 镜像构建、自动迁移、非 Root 运行、健康检查，以及保留命名卷后的容器重建持久化均已完成验证。
 

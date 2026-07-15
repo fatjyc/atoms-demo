@@ -7,14 +7,16 @@ import {
 } from "@/server/agents/collaboration-repository";
 import { startGraphRun } from "@/server/agents/graph-runtime";
 import { getConfiguredProvider } from "@/server/agents/providers";
-import { createPlanningRun, createRun, getActiveProjectRun } from "@/server/agents/run-repository";
+import { getActiveProjectRun } from "@/server/agents/run-repository";
 import { isAgentCollaborationEnabled } from "@/server/features";
 import { findWorkspaceProject } from "@/server/repositories/projects";
 import { getWorkspaceId } from "@/server/workspace-session";
+import { guardrailErrorResponse, isGuardrailError } from "@/server/guardrails/errors";
+import { admitRunRequest } from "@/server/guardrails/run-admission";
 
 export const runtime = "nodejs";
 
-export async function POST(_: Request, { params }: { params: Promise<{ projectId: string; messageId: string }> }) {
+export async function POST(request: Request, { params }: { params: Promise<{ projectId: string; messageId: string }> }) {
     if (!isAgentCollaborationEnabled()) return NextResponse.json({ error: "开发协作工作台未启用" }, { status: 404 });
     const workspaceId = await getWorkspaceId();
     if (!workspaceId) return NextResponse.json({ error: "Workspace 不存在" }, { status: 401 });
@@ -31,10 +33,17 @@ export async function POST(_: Request, { params }: { params: Promise<{ projectId
     const provider = getConfiguredProvider();
     let runId: string;
     try {
-        runId = mode === "team"
-            ? createPlanningRun(project.id, message.content, provider.name, provider.model)
-            : createRun(project.id, "quick", message.content, provider.name, provider.model);
+        runId = admitRunRequest(request, {
+            workspaceId,
+            projectId: project.id,
+            mode,
+            request: message.content,
+            provider: provider.name,
+            model: provider.model,
+            planning: mode === "team"
+        });
     } catch (error) {
+        if (isGuardrailError(error)) return guardrailErrorResponse(error);
         if (getActiveProjectRun(project.id)) return NextResponse.json({ error: "消息已被其他请求处理" }, { status: 409 });
         throw error;
     }

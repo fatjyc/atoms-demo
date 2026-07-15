@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import {
     agentActivityTypes,
@@ -48,6 +48,40 @@ export const workspaces = sqliteTable(
     (table) => [uniqueIndex("workspaces_user_idx").on(table.userId)]
 );
 
+export const demoCreditAccounts = sqliteTable(
+    "demo_credit_accounts",
+    {
+        workspaceId: text("workspace_id")
+            .primaryKey()
+            .references(() => workspaces.id, { onDelete: "cascade" }),
+        grantedCredits: integer("granted_credits").notNull(),
+        consumedCredits: integer("consumed_credits").notNull().default(0),
+        createdAt: timestamp("created_at"),
+        updatedAt: timestamp("updated_at")
+    },
+    (table) => [
+        check("demo_credit_accounts_granted_nonnegative", sql`${table.grantedCredits} >= 0`),
+        check("demo_credit_accounts_consumed_valid", sql`${table.consumedCredits} >= 0 and ${table.consumedCredits} <= ${table.grantedCredits}`)
+    ]
+);
+
+export const rateLimitBuckets = sqliteTable(
+    "rate_limit_buckets",
+    {
+        action: text("action", { enum: ["register", "login", "run"] }).notNull(),
+        sourceHash: text("source_hash").notNull(),
+        windowStartedAt: timestamp("window_started_at"),
+        requestCount: integer("request_count").notNull().default(0),
+        expiresAt: timestamp("expires_at"),
+        updatedAt: timestamp("updated_at")
+    },
+    (table) => [
+        primaryKey({ columns: [table.action, table.sourceHash, table.windowStartedAt] }),
+        index("rate_limit_buckets_expiry_idx").on(table.expiresAt),
+        check("rate_limit_buckets_count_positive", sql`${table.requestCount} >= 0`)
+    ]
+);
+
 export const projects = sqliteTable(
     "projects",
     {
@@ -88,6 +122,30 @@ export const runs = sqliteTable(
     (table) => [
         index("runs_project_created_idx").on(table.projectId, table.createdAt),
         uniqueIndex("runs_project_active_idx").on(table.projectId).where(sql`${table.status} in ('planning', 'awaiting_approval', 'queued', 'running', 'validating', 'repairing')`)
+    ]
+);
+
+export const demoUsageLedger = sqliteTable(
+    "demo_usage_ledger",
+    {
+        id: text("id").primaryKey(),
+        workspaceId: text("workspace_id")
+            .notNull()
+            .references(() => workspaces.id, { onDelete: "cascade" }),
+        runId: text("run_id")
+            .notNull()
+            .references(() => runs.id, { onDelete: "cascade" }),
+        mode: text("mode", { enum: ["quick", "team"] }).notNull(),
+        eventType: text("event_type", { enum: ["reserved", "refunded"] }).notNull(),
+        credits: integer("credits").notNull(),
+        utcDay: text("utc_day").notNull(),
+        createdAt: timestamp("created_at")
+    },
+    (table) => [
+        uniqueIndex("demo_usage_ledger_run_event_idx").on(table.runId, table.eventType),
+        index("demo_usage_ledger_workspace_created_idx").on(table.workspaceId, table.createdAt),
+        index("demo_usage_ledger_utc_day_idx").on(table.utcDay, table.eventType),
+        check("demo_usage_ledger_credits_positive", sql`${table.credits} > 0`)
     ]
 );
 
@@ -349,6 +407,9 @@ export const agentActivities = sqliteTable(
 );
 
 export type Workspace = typeof workspaces.$inferSelect;
+export type DemoCreditAccount = typeof demoCreditAccounts.$inferSelect;
+export type DemoUsageLedgerRecord = typeof demoUsageLedger.$inferSelect;
+export type RateLimitBucket = typeof rateLimitBuckets.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type Project = typeof projects.$inferSelect;

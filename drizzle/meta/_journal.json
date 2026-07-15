@@ -64,6 +64,13 @@
       "when": 1784035833787,
       "tag": "0008_daffy_romulus",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1784081378086,
+      "tag": "0009_natural_echo",
+      "breakpoints": true
     }
   ]
 }

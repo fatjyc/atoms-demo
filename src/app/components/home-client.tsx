@@ -13,6 +13,19 @@ interface BootstrapData {
     user: User | null;
     workspace: Workspace | null;
     projects: Project[];
+    registration: { mode: "open" | "allowlist" | "closed" };
+    usage?: {
+        remainingCredits: number;
+        grantedCredits: number;
+        consumedCredits: number;
+        quickRunCost: number;
+        teamRunCost: number;
+        runsEnabled: boolean;
+        configurationValid: boolean;
+        workspaceBusy: boolean;
+        systemBusy: boolean;
+        dailyBudgetExhausted: boolean;
+    };
 }
 
 const examples = [
@@ -51,6 +64,7 @@ export function HomeClient() {
     const [password, setPassword] = useState("");
     const [authTouched, setAuthTouched] = useState({ displayName: false, email: false, password: false });
     const [prompt, setPrompt] = useState("");
+    const [promptTouched, setPromptTouched] = useState(false);
     const [mode, setMode] = useState<"quick" | "team">("team");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
@@ -92,12 +106,14 @@ export function HomeClient() {
 
     async function logout() {
         await requestJson<{ loggedOut: boolean }>("/api/auth/logout", { method: "POST" });
-        setData({ user: null, workspace: null, projects: [] });
+        setData((current) => ({ user: null, workspace: null, projects: [], registration: current?.registration ?? { mode: "open" } }));
         setPassword("");
     }
 
     async function submitProject(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        setPromptTouched(true);
+        if (prompt.trim().length < 12) return;
         setBusy(true);
         setError("");
         try {
@@ -108,12 +124,13 @@ export function HomeClient() {
             router.push(`/projects/${result.project.id}?mode=${mode}`);
         } catch (reason) {
             if (reason instanceof RequestError && reason.status === 401) {
-                setData({ user: null, workspace: null, projects: [] });
+                setData((current) => ({ user: null, workspace: null, projects: [], registration: current?.registration ?? { mode: "open" } }));
                 setError("登录已过期，请重新登录");
                 setBusy(false);
                 return;
             }
             setError(reason instanceof Error ? reason.message : "项目创建失败");
+            void requestJson<BootstrapData>("/api/bootstrap").then(setData).catch(() => undefined);
             setBusy(false);
         }
     }
@@ -149,6 +166,11 @@ export function HomeClient() {
     }
 
     if (!data.user || !data.workspace) {
+        const registrationNotice = data.registration.mode === "allowlist"
+            ? "当前仅限受邀邮箱注册。请使用维护者加入白名单的邮箱。"
+            : data.registration.mode === "closed"
+                ? "当前暂不开放新注册，已有账号仍可正常登录。"
+                : "注册后，你的项目、Agent Run 和版本历史会保存在个人工作空间中。";
         return (
             <main className="home-shell grid min-h-screen place-items-center px-5 py-12">
                 <section className="auth-shell">
@@ -156,7 +178,7 @@ export function HomeClient() {
                 <form className="onboarding-panel" onSubmit={authenticate}>
                     <span className="eyebrow">ATOMS DEMO / 用户系统</span>
                     <h1>{authMode === "register" ? <>创建账号。<br />开始构建。</> : <>欢迎回来。<br />继续构建。</>}</h1>
-                    <p>{authMode === "register" ? "注册后，你的项目、Agent Run 和版本历史会保存在个人工作空间中。" : "登录后继续访问你的项目和完整版本历史。"}</p>
+                    <p>{authMode === "register" ? registrationNotice : "登录后继续访问你的项目和完整版本历史。"}</p>
                     <div className="auth-switch" aria-label="登录或注册">
                         <button type="button" aria-pressed={authMode === "register"} className={authMode === "register" ? "active" : ""} onClick={() => { setAuthMode("register"); setAuthTouched({ displayName: false, email: false, password: false }); setError(""); }}>注册</button>
                         <button type="button" aria-pressed={authMode === "login"} className={authMode === "login" ? "active" : ""} onClick={() => { setAuthMode("login"); setAuthTouched({ displayName: false, email: false, password: false }); setError(""); }}>登录</button>
@@ -168,7 +190,7 @@ export function HomeClient() {
                     <label htmlFor="password">密码</label>
                     <input className={`auth-input${authTouched.password && passwordError ? " invalid" : ""}`} id="password" type="password" value={password} onChange={(event) => { setPassword(event.target.value); setAuthTouched((current) => ({ ...current, password: true })); }} onBlur={() => setAuthTouched((current) => ({ ...current, password: true }))} placeholder="至少 8 个字符" aria-invalid={authTouched.password && Boolean(passwordError)} aria-describedby={authTouched.password && passwordError ? "password-error" : undefined} />
                     {authTouched.password && passwordError ? <p className="field-error" id="password-error" role="alert">{passwordError}</p> : null}
-                    <button className="auth-submit" disabled={busy || !authIsValid}>{busy ? "处理中" : authMode === "register" ? "创建账号并进入 →" : "登录工作室 →"}</button>
+                    <button className="auth-submit" disabled={busy || !authIsValid || (authMode === "register" && data.registration.mode === "closed")}>{busy ? "处理中" : authMode === "register" ? "创建账号并进入 →" : "登录工作室 →"}</button>
                     {error ? <p className="form-error" role="alert">{error}</p> : null}
                 </form>
                 <aside className="auth-notes" aria-label="产品能力">
@@ -180,6 +202,23 @@ export function HomeClient() {
             </main>
         );
     }
+
+    const usage = data.usage;
+    const selectedRunCost = mode === "team" ? usage?.teamRunCost ?? 0 : usage?.quickRunCost ?? 0;
+    const usageBlockedReason = !usage?.configurationValid
+        ? "生成服务安全配置暂不可用，请联系维护者。"
+        : !usage.runsEnabled
+            ? "生成服务正在维护，已有项目和预览仍可访问。"
+            : usage.workspaceBusy
+                ? "当前工作空间已有任务运行中，请等待完成。"
+                : usage.systemBusy
+                    ? "当前体验人数较多，请稍后再试。"
+                    : usage.dailyBudgetExhausted
+                        ? "今日公开体验额度已用完，请明天再试。"
+                        : usage.remainingCredits < selectedRunCost
+                            ? `${mode === "team" ? "开发团队" : "工程师"}模式需要 ${selectedRunCost} 点，当前剩余 ${usage.remainingCredits} 点。`
+                            : "";
+    const promptError = promptTouched && prompt.trim().length < 12 ? "请至少输入 12 个字符，更具体地描述想生成的应用。" : "";
 
     return (
         <main className="home-shell">
@@ -195,14 +234,17 @@ export function HomeClient() {
                     <p className="hero-copy">Planner、Architect、Builder 和 QA 将需求转化为经过验证、可以继续迭代的 React 应用。</p>
                     <form className="prompt-panel" onSubmit={submitProject}>
                         <label htmlFor="project-prompt">你想构建什么？</label>
-                        <textarea id="project-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="描述目标用户、核心流程和希望呈现的视觉感受…" rows={5} />
+                        <textarea id="project-prompt" value={prompt} onChange={(event) => { setPrompt(event.target.value); setPromptTouched(true); }} onBlur={() => setPromptTouched(true)} placeholder="描述目标用户、核心流程和希望呈现的视觉感受…" rows={5} aria-invalid={Boolean(promptError)} aria-describedby={promptError ? "project-prompt-error" : undefined} />
+                        {promptError ? <p className="field-error" id="project-prompt-error" role="alert">{promptError}</p> : null}
+                        {usage ? <div className="usage-strip" aria-label="Demo 体验额度"><span>剩余体验点</span><strong>{usage.remainingCredits} / {usage.grantedCredits}</strong><small>工程师 {usage.quickRunCost} 点 · 开发团队 {usage.teamRunCost} 点</small></div> : null}
                         <div className="prompt-options">
                             <div className="mode-switch" aria-label="Agent 模式">
                                 <button aria-pressed={mode === "quick"} className={mode === "quick" ? "active" : ""} onClick={() => setMode("quick")} type="button">工程师模式</button>
                                 <button aria-pressed={mode === "team"} className={mode === "team" ? "active" : ""} onClick={() => setMode("team")} type="button">开发团队</button>
                             </div>
-                            <button className="submit-project" disabled={busy || prompt.trim().length < 12}>{busy ? "正在创建" : mode === "team" ? "组建开发团队 ↗" : "交给 Alex 构建 ↗"}</button>
+                            <button className="submit-project" disabled={busy || prompt.trim().length < 12 || Boolean(usageBlockedReason)}>{busy ? "正在创建" : mode === "team" ? "组建开发团队 ↗" : "交给 Alex 构建 ↗"}</button>
                         </div>
+                        {usageBlockedReason ? <p className="form-warning" role="status">{usageBlockedReason}</p> : null}
                         {error ? <p className="form-error" role="alert">{error}</p> : null}
                     </form>
                     <div className="examples">

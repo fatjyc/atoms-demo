@@ -3,7 +3,6 @@
 ## 必填链接
 
 - 笔试说明文档：本文件或其公开副本
-- 在线 Demo：https://atoms.43-167-6-245.sslip.io
 - GitHub 源码：https://github.com/fatjyc/atoms-demo
 
 ## 项目简介
@@ -27,10 +26,11 @@ Atoms Demo 是一个透明、可验证、可自我修复的 Agent 应用生成�
 - 已完成结构化 Artifact、真实预览、Validation、QA 和两次 Repair。
 - 已完成迭代、Snapshot 来源、Diff、历史预览和恢复。
 - 已完成 ZIP 导出和可撤销公开分享。
-- 已完成四档响应式、基础可访问性、39 个单元/集成测试和 22 个浏览器流程。
+- 已完成四档响应式、基础可访问性、90 个单元/集成测试、29 个常规浏览器流程和 2 个注册模式专项流程。
 - 已完成 Next.js 生产构建和导出项目独立构建验证。
 - 已完成 Docker 镜像、自动迁移、健康检查、非 Root 运行和命名卷重建持久化验证。
 - 已完成公开 HTTPS 部署、OpenAI 真实 Provider Smoke，并创建 GitHub 源码仓库；提交前由维护者确认仓库访问权限为 `Public`。
+- 已完成受邀邮箱白名单、Workspace 体验点、认证与 Run 来源限速、全站并发/每日预算和新 Run 止损开关。
 
 ## 推荐评审流程
 
@@ -44,8 +44,8 @@ Atoms Demo 是一个透明、可验证、可自我修复的 Agent 应用生成�
 
 ## 后续扩展优先级
 
-1. 增加在线 Demo 的速率限制、配额和任务队列。
-2. 将 SQLite 迁移 PostgreSQL，支持多实例和后台 Worker。
+1. 增加维护者额度管理 CLI、用量聚合和超时 Run 巡检。
+2. 将 SQLite 迁移 PostgreSQL，支持多实例、后台 Worker 和分布式限速。
 3. 增加基于截图的视觉 QA 与元素级修改。
 4. 增加 GitHub 导出、部署预览和自定义依赖审批。
 5. 增加组织协作、模板库和可观测性后台。

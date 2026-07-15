@@ -55,10 +55,27 @@ PUBLIC_APP_URL=https://你的公开域名
 AI_PROVIDER=mock|openai|anthropic
 AGENT_COLLABORATION_ENABLED=true
 AGENT_RUNTIME=langgraph
-MAX_PROVIDER_CALLS_PER_RUN=12
-MAX_PROVIDER_TOKENS_PER_RUN=120000
+MAX_PROVIDER_CALLS_PER_RUN=8
+MAX_PROVIDER_TOKENS_PER_RUN=50000
 AI_BASE_URL=https://可选的统一模型网关
 LANGSMITH_TRACING=false
+REGISTRATION_MODE=allowlist
+REGISTRATION_ALLOWED_EMAILS=受邀邮箱一,受邀邮箱二
+RUNS_ENABLED=true
+DEMO_CREDITS_PER_WORKSPACE=3
+DEMO_QUICK_RUN_COST=1
+DEMO_TEAM_RUN_COST=2
+MAX_ACTIVE_RUNS_PER_WORKSPACE=1
+MAX_ACTIVE_RUNS_GLOBAL=2
+MAX_DAILY_RUN_CREDITS=30
+REGISTRATION_RATE_LIMIT=3
+REGISTRATION_RATE_WINDOW_SECONDS=3600
+LOGIN_RATE_LIMIT=10
+LOGIN_RATE_WINDOW_SECONDS=600
+RUN_RATE_LIMIT=5
+RUN_RATE_WINDOW_SECONDS=600
+RATE_LIMIT_HASH_SECRET=部署时生成的随机长字符串
+TRUST_PROXY_HEADERS=true
 ```
 
 `AGENT_RUNTIME` 默认使用 `langgraph`。出现运行时阻断问题时可以临时切换为 `legacy` 并重启，业务 Run、任务、Artifact 和 Snapshot 数据无需回滚；禁止对同一 Run 做双跑。LangGraph Checkpoint 使用同一个 `DATABASE_PATH`，因此必须与业务数据库一起保留数据卷。
@@ -70,6 +87,26 @@ LangSmith 默认关闭。测试环境需要同时提供 `LANGSMITH_TRACING=true`
 选择 OpenAI 或 Anthropic 时必须填写对应 API Key 和模型名称。可使用 `OPENAI_BASE_URL` 或 `ANTHROPIC_BASE_URL` 配置厂商专用网关，也可使用共享的 `AI_BASE_URL` 或兼容别名 `BASE_URL`。优先级为厂商专用变量、`AI_BASE_URL`、`BASE_URL`、SDK 官方默认地址。公开评审地址不应要求访问者提供密钥。
 
 `PUBLIC_APP_URL` 用于在反向代理后生成正确的公开分享地址。应用默认使用 `mock`，无需模型密钥。选择 `openai` 或 `anthropic` 后，Provider 会在创建 Run 时校验对应密钥和模型配置；不支持的 `AI_PROVIDER` 会返回明确错误。密钥只通过服务端环境变量注入，不写入镜像、数据库或仓库。
+
+## 公开 Demo 防滥用
+
+`REGISTRATION_MODE` 支持以下值：
+
+- `open`：允许任意符合格式的邮箱注册，仍执行来源限速。
+- `allowlist`：仅允许 `REGISTRATION_ALLOWED_EMAILS` 中的精确邮箱注册，生产环境推荐使用。
+- `closed`：关闭新注册，既有账号仍可登录。
+
+白名单使用逗号或换行分隔，服务端会统一去除首尾空格并转为小写。白名单为空、注册模式无效或安全数字配置不合法时，相应高成本入口会失败关闭，不会自动回退为开放模式。
+
+每个 Workspace 默认获得 3 个体验点，工程师模式消耗 1 点，开发团队模式消耗 2 点。点数不会自动恢复；计划审批、Validation、Repair 和 Checkpoint Resume 属于原 Run，不重复扣点。需要补充额度时应先备份数据库并由维护者审计调整，当前版本不提供公开管理入口。
+
+`MAX_ACTIVE_RUNS_PER_WORKSPACE` 防止同一账号通过多个项目并行运行，`MAX_ACTIVE_RUNS_GLOBAL` 保护单机 CPU 与内存，`MAX_DAILY_RUN_CREDITS` 将 UTC 自然日的最坏费用限定在明确范围。命中限制时只拒绝新 Run，历史项目、Snapshot、预览、导出和分享继续可用。
+
+`RUNS_ENABLED=false` 会立即暂停新 Run，但允许已有 Run 完成、取消或从 Checkpoint 收敛。出现异常费用或资源压力时，先关闭新 Run，再根据情况将 `REGISTRATION_MODE` 切换为 `closed`。
+
+来源限速只持久化使用 `RATE_LIMIT_HASH_SECRET` 生成的 HMAC 摘要，不保存原始 IP。生产 Secret 必须是随机长字符串且不得提交到仓库。应用仅接受本机 Caddy/Nginx 反向代理流量时设置 `TRUST_PROXY_HEADERS=true`；若应用端口直接暴露公网则必须保持 `false`，避免伪造转发头。
+
+公开前按照 `docs/PUBLIC_RELEASE_CHECKLIST.md` 完成备份、白名单、预算、代理和止损演练。
 
 ## 反向代理与 HTTPS
 
@@ -91,5 +128,4 @@ LangSmith 默认关闭。测试环境需要同时提供 `LANGSMITH_TRACING=true`
 - 非 Root 运行：通过；运行容器用户为 `nextjs`，UID/GID 为 `1001/1001`。
 - Compose 持久化：通过；创建用户、项目、Run、Artifact、Snapshot 和 Share 后强制重建应用容器，六类记录计数保持一致，公开分享继续可访问。
 - 验证环境：Docker Server 29.2.1、Docker Compose 5.0.1、`node:24-bookworm-slim`，执行日期 2026-07-14。
-- 公开 HTTPS：https://atoms.43-167-6-245.sslip.io
 - 公网验收：注册、团队模式生成、自动 Validation/QA、交互预览、Snapshot、匿名分享和容器重建均通过。

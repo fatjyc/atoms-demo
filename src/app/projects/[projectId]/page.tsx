@@ -8,6 +8,7 @@ import { ProjectClient } from "./project-client";
 import { getProjectCollaboration } from "@/server/agents/collaboration-repository";
 import { projectCollaborationProjection } from "@/server/agents/collaboration-projection";
 import { isAgentCollaborationEnabled } from "@/server/features";
+import { getWorkspaceUsageSummary } from "@/server/guardrails/usage";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -53,6 +54,7 @@ export default async function ProjectPage({
     const latestRunArtifacts = latestArtifacts;
     const collaborationEnabled = isAgentCollaborationEnabled();
     const collaboration = collaborationEnabled ? getProjectCollaboration(project.id, workspaceId) : undefined;
+    const initialUsage = getWorkspaceUsageSummary(workspaceId);
     const initialRun = latestRun ? {
         id: latestRun.id,
         status: latestRun.status,
@@ -79,8 +81,9 @@ export default async function ProjectPage({
             initialSnapshots={initialSnapshots}
             initialArtifacts={initialArtifacts}
             initialRun={initialRun}
+            initialUsage={initialUsage}
             collaborationEnabled={collaborationEnabled}
-            initialCollaboration={collaboration ? projectCollaborationProjection(collaboration) : undefined}
+            initialCollaboration={collaboration ? { ...projectCollaborationProjection(collaboration), usage: initialUsage } : undefined}
         />
     );
 }

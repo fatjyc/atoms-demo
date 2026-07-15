@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { developmentAgents, type DevelopmentAgentRole } from "@/shared/agent-collaboration";
 
 export interface CollaborationView {
+    usage: UsageView;
     conversation: { id: string; projectId: string; updatedAt: string };
     messages: Array<{
         id: string;
@@ -63,6 +64,19 @@ export interface CollaborationView {
         payload: { artifactId?: string; snapshotId?: string; files?: Array<{ path: string; operation: string }> };
         createdAt: string;
     }>;
+}
+
+export interface UsageView {
+    remainingCredits: number;
+    grantedCredits: number;
+    consumedCredits: number;
+    quickRunCost: number;
+    teamRunCost: number;
+    runsEnabled: boolean;
+    configurationValid: boolean;
+    workspaceBusy: boolean;
+    systemBusy: boolean;
+    dailyBudgetExhausted: boolean;
 }
 
 const statusLabels = {
@@ -131,14 +145,18 @@ export function CollaborationPanel({
                 headers: { "content-type": "application/json" },
                 body: JSON.stringify({ content, mode, idempotencyKey })
             });
-            const body = await response.json() as { error?: string; runId?: string };
-            if (!response.ok) throw new Error(body.error ?? "消息发送失败");
+            const body = await response.json() as { error?: string; runId?: string; queued?: boolean };
+            if (!response.ok) {
+                if (body.queued) setMessage("");
+                throw new Error(body.error ?? "消息发送失败");
+            }
             if (body.runId) onRunStarted(body.runId);
             setMessage("");
             setAdjustingPlanId(undefined);
             await refresh();
         } catch (reason) {
             setError(reason instanceof Error ? reason.message : "消息发送失败");
+            await refresh();
         } finally {
             setBusy(false);
         }
@@ -218,10 +236,24 @@ export function CollaborationPanel({
             await refresh();
         } catch (reason) {
             setError(reason instanceof Error ? reason.message : "无法启动下一次迭代");
+            await refresh();
         } finally {
             setBusy(false);
         }
     }
+
+    const runCost = mode === "team" ? data.usage.teamRunCost : data.usage.quickRunCost;
+    const newRunBlockedReason = !data.usage.configurationValid
+        ? "生成服务安全配置暂不可用。"
+        : !data.usage.runsEnabled
+            ? "生成服务正在维护，消息内容会保留。"
+            : data.usage.systemBusy
+                ? "当前体验人数较多，请稍后再试。"
+                : data.usage.dailyBudgetExhausted
+                    ? "今日公开体验额度已用完，请明天再试。"
+                    : data.usage.remainingCredits < runCost
+                        ? `本次运行需要 ${runCost} 点，当前剩余 ${data.usage.remainingCredits} 点。`
+                        : "";
 
     return (
         <aside className="collaboration-panel" aria-label="开发团队协作会话">
@@ -300,11 +332,13 @@ export function CollaborationPanel({
             </div>
             <form className="collaboration-composer" onSubmit={(event) => { event.preventDefault(); if (message.trim()) void send(message.trim()); }}>
                 <label htmlFor="collaboration-message">{adjustingPlanId ? "补充要求并重新规划" : activeRunId ? "补充消息将排队到下一次迭代" : `发送给 ${mode === "team" ? "Mike 的开发团队" : "Alex"}`}</label>
+                <div className="collaboration-credits"><span>体验点 {data.usage.remainingCredits} / {data.usage.grantedCredits}</span><small>本模式每次运行 {runCost} 点</small></div>
                 <div className="mention-suggestions" aria-label="可提及的开发成员">
                     {mentionAgents.map((role) => <button type="button" key={role} onClick={() => setMessage((current) => `${current}${current && !current.endsWith(" ") ? " " : ""}@${developmentAgents[role].name} `)}>@{developmentAgents[role].name}</button>)}
                 </div>
                 <textarea id="collaboration-message" value={message} onChange={(event) => setMessage(event.target.value)} maxLength={4000} rows={3} placeholder={mode === "team" ? "描述目标，或使用 @Alex、@Emma、@Bob 定向沟通…" : "描述功能、Bug 或希望调整的视觉效果…"} />
-                <div><span>{message.length}/4000</span>{adjustingPlanId ? <button type="button" onClick={() => { setAdjustingPlanId(undefined); setMessage(""); }}>取消调整</button> : null}<button type="submit" disabled={busy || message.trim().length < 6}>{busy ? "处理中…" : adjustingPlanId ? "重新规划" : "发送 ↗"}</button></div>
+                <div><span>{message.length}/4000</span>{adjustingPlanId ? <button type="button" onClick={() => { setAdjustingPlanId(undefined); setMessage(""); }}>取消调整</button> : null}<button type="submit" disabled={busy || message.trim().length < 6 || (!activeRunId && !adjustingPlanId && Boolean(newRunBlockedReason))}>{busy ? "处理中…" : adjustingPlanId ? "重新规划" : "发送 ↗"}</button></div>
+                {!activeRunId && !adjustingPlanId && newRunBlockedReason ? <p className="collaboration-warning" role="status">{newRunBlockedReason}</p> : null}
                 {error ? <p className="collaboration-error" role="alert">{error}</p> : null}
             </form>
         </aside>

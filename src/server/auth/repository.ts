@@ -1,7 +1,8 @@
 import { and, eq, gt } from "drizzle-orm";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { db } from "@/server/db/client";
-import { sessions, users, workspaces } from "@/server/db/schema";
+import { demoCreditAccounts, sessions, users, workspaces } from "@/server/db/schema";
+import { getGuardrailConfig } from "@/server/guardrails/config";
 
 export const sessionMaxAgeSeconds = 60 * 60 * 24 * 30;
 
@@ -20,6 +21,13 @@ export function createUserWithWorkspace(input: { email: string; displayName: str
     db.transaction((tx) => {
         tx.insert(users).values({ id: userId, email: input.email.trim().toLowerCase(), displayName: input.displayName, passwordHash: input.passwordHash, createdAt: now }).run();
         tx.insert(workspaces).values({ id: workspaceId, userId, displayName: `${input.displayName} 的工作室`, createdAt: now }).run();
+        tx.insert(demoCreditAccounts).values({
+            workspaceId,
+            grantedCredits: getGuardrailConfig().defaultCredits,
+            consumedCredits: 0,
+            createdAt: now,
+            updatedAt: now
+        }).run();
     });
     return {
         user: db.select().from(users).where(eq(users.id, userId)).get()!,

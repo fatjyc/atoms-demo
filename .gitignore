@@ -365,6 +365,7 @@ rulesync.local.jsonc
 
 # Atoms Demo runtime and framework output
 .next/
+.next-e2e/
 .pnpm-store/
 data/
 .env

@@ -33,7 +33,8 @@ const {
 const { closeGraphCheckpointerForTests } = await import("../src/server/agents/graph-checkpoint");
 const { resumeGraphRun, startGraphRun } = await import("../src/server/agents/graph-runtime");
 const { persistValidation } = await import("../src/server/agents/validation-service");
-const { createPlanningRun, createRun, getLatestArtifact, getRun, listRunEvents } = await import("../src/server/agents/run-repository");
+const { getLatestArtifact, getRun, listRunEvents } = await import("../src/server/agents/run-repository");
+const { admitRun } = await import("../src/server/guardrails/run-admission");
 
 migrate(db, { migrationsFolder: path.resolve("drizzle") });
 
@@ -49,7 +50,7 @@ async function runQuickSmoke() {
         content: project.initialPrompt,
         idempotencyKey: "real-smoke-quick"
     })!.message;
-    const runId = createRun(project.id, "quick", source.content, provider.name, provider.model);
+    const runId = admitRun({ workspaceId: workspace.id, projectId: project.id, mode: "quick", request: source.content, provider: provider.name, model: provider.model });
     attachMessageToRun(source.id, runId, workspace.id);
     createEngineerModeTasks({ projectId: project.id, workspaceId: workspace.id, runId, sourceMessageId: source.id });
     await startGraphRun({ runId, sourceMessageId: source.id, workspaceId: workspace.id });
@@ -68,7 +69,7 @@ async function runTeamSmoke() {
         content: project.initialPrompt,
         idempotencyKey: "real-smoke-team"
     })!.message;
-    const runId = createPlanningRun(project.id, source.content, provider.name, provider.model);
+    const runId = admitRun({ workspaceId: workspace.id, projectId: project.id, mode: "team", request: source.content, provider: provider.name, model: provider.model, planning: true });
     attachMessageToRun(source.id, runId, workspace.id);
     await startGraphRun({ runId, sourceMessageId: source.id, workspaceId: workspace.id });
     const plan = getLatestTeamPlan(runId);

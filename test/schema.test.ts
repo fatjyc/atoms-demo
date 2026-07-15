@@ -5,12 +5,15 @@ import {
     agentTaskDependencies,
     agentTasks,
     artifacts,
+    demoCreditAccounts,
+    demoUsageLedger,
     projectConversations,
     projectMessages,
     projects,
     runEvents,
     runs,
     runSteps,
+    rateLimitBuckets,
     sessions,
     snapshotShares,
     snapshots,
@@ -43,6 +46,14 @@ describe("数据库 Schema", () => {
             "agent_tasks",
             "agent_task_dependencies",
             "agent_activities"
+        ]);
+    });
+
+    test("包含公开 Demo 防滥用数据表", () => {
+        expect([demoCreditAccounts, demoUsageLedger, rateLimitBuckets].map(getTableName)).toEqual([
+            "demo_credit_accounts",
+            "demo_usage_ledger",
+            "rate_limit_buckets"
         ]);
     });
 });

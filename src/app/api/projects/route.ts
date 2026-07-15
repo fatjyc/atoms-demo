@@ -7,11 +7,12 @@ import {
     createEngineerModeTasks
 } from "@/server/agents/collaboration-repository";
 import { getConfiguredProvider } from "@/server/agents/providers";
-import { createPlanningRun, createRun } from "@/server/agents/run-repository";
 import { isAgentCollaborationEnabled } from "@/server/features";
-import { createProject } from "@/server/repositories/projects";
+import { createProject, deleteWorkspaceProject } from "@/server/repositories/projects";
 import { getWorkspaceId } from "@/server/workspace-session";
 import { createProjectSchema } from "@/shared/schemas/project";
+import { guardrailErrorResponse, isGuardrailError } from "@/server/guardrails/errors";
+import { admitRunRequest } from "@/server/guardrails/run-admission";
 
 export const runtime = "nodejs";
 
@@ -40,9 +41,24 @@ export async function POST(request: Request) {
     if (!source) return NextResponse.json({ error: "项目会话创建失败" }, { status: 500 });
 
     const provider = getConfiguredProvider();
-    const runId = parsed.data.mode === "team"
-        ? createPlanningRun(project.id, parsed.data.prompt, provider.name, provider.model)
-        : createRun(project.id, "quick", parsed.data.prompt, provider.name, provider.model);
+    let runId: string;
+    try {
+        runId = admitRunRequest(request, {
+            workspaceId,
+            projectId: project.id,
+            mode: parsed.data.mode,
+            request: parsed.data.prompt,
+            provider: provider.name,
+            model: provider.model,
+            planning: parsed.data.mode === "team"
+        });
+    } catch (error) {
+        if (isGuardrailError(error)) {
+            await deleteWorkspaceProject(project.id, workspaceId);
+            return guardrailErrorResponse(error);
+        }
+        throw error;
+    }
     attachMessageToRun(source.message.id, runId, workspaceId);
 
     if (parsed.data.mode === "team") {

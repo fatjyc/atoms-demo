@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SandpackWorkspace, type GeneratedFile } from "./sandpack-workspace";
 import { ArtifactContent } from "./artifact-content";
-import { CollaborationPanel, type CollaborationView } from "./collaboration-panel";
+import { CollaborationPanel, type CollaborationView, type UsageView } from "./collaboration-panel";
 
 const MonacoDiffViewer = dynamic(() => import("./monaco-viewers").then((module) => module.MonacoDiffViewer), {
     ssr: false,
@@ -123,7 +123,7 @@ const runStatusLabels: Record<RunStatus, string> = {
     cancelled: "运行已取消"
 };
 
-export function ProjectClient({ project, mode, initialFiles, initialSnapshots, initialArtifacts, initialRun, collaborationEnabled = false, initialCollaboration }: { project: { id: string; name: string; initialPrompt: string }; mode: "quick" | "team"; initialFiles: GeneratedFile[]; initialSnapshots: SnapshotView[]; initialArtifacts: ArtifactView[]; initialRun?: InitialRunView; collaborationEnabled?: boolean; initialCollaboration?: CollaborationView }) {
+export function ProjectClient({ project, mode, initialFiles, initialSnapshots, initialArtifacts, initialRun, initialUsage, collaborationEnabled = false, initialCollaboration }: { project: { id: string; name: string; initialPrompt: string }; mode: "quick" | "team"; initialFiles: GeneratedFile[]; initialSnapshots: SnapshotView[]; initialArtifacts: ArtifactView[]; initialRun?: InitialRunView; initialUsage: UsageView; collaborationEnabled?: boolean; initialCollaboration?: CollaborationView }) {
     const started = useRef(false);
     const hasSnapshot = initialFiles.length > 0;
     const initialActiveRunId = initialRun && activeRunStatuses.has(initialRun.status) ? initialRun.id : undefined;
@@ -152,6 +152,7 @@ export function ProjectClient({ project, mode, initialFiles, initialSnapshots, i
     const [shares, setShares] = useState<ShareView[]>([]);
     const [shareLoading, setShareLoading] = useState(false);
     const [shareMessage, setShareMessage] = useState("");
+    const [usage, setUsage] = useState(initialUsage);
     const [runMeta, setRunMeta] = useState<{ provider?: string; model?: string; elapsedMs?: number; inputTokens?: number; outputTokens?: number }>(() => ({
         provider: initialRun?.provider,
         model: initialRun?.model,
@@ -200,13 +201,14 @@ export function ProjectClient({ project, mode, initialFiles, initialSnapshots, i
 
     const loadProjectState = useCallback(async () => {
         const response = await fetch(`/api/projects/${project.id}`);
-        const body = await response.json() as { error?: string; snapshot?: { id: string; files?: GeneratedFile[] }; snapshots?: SnapshotView[]; artifacts?: ArtifactView[]; latestRun?: InitialRunView | null };
+        const body = await response.json() as { error?: string; snapshot?: { id: string; files?: GeneratedFile[] }; snapshots?: SnapshotView[]; artifacts?: ArtifactView[]; latestRun?: InitialRunView | null; usage?: UsageView };
         if (!response.ok) throw new Error(body.error ?? "无法读取项目状态");
         setFiles(body.snapshot?.files ?? []);
         setSnapshots(body.snapshots ?? []);
         setSelectedSnapshotId(body.snapshot?.id);
         setArtifacts(body.artifacts ?? []);
         setSelectedArtifactId(body.artifacts?.[0]?.id);
+        if (body.usage) setUsage(body.usage);
         if (body.latestRun) applyPersistedRun(body.latestRun);
     }, [applyPersistedRun, project.id]);
 
@@ -221,9 +223,19 @@ export function ProjectClient({ project, mode, initialFiles, initialSnapshots, i
             body: JSON.stringify({ mode, request })
         });
         const body = await response.json() as { runId?: string; error?: string };
-        if (!response.ok || !body.runId) throw new Error(body.error ?? "无法启动 Agent Run");
+        if (!response.ok || !body.runId) {
+            await loadProjectState();
+            throw new Error(body.error ?? "无法启动 Agent Run");
+        }
         setRunId(body.runId);
-    }, [mode, project.id, resetAgents]);
+        const cost = mode === "team" ? usage.teamRunCost : usage.quickRunCost;
+        setUsage((current) => ({
+            ...current,
+            remainingCredits: Math.max(0, current.remainingCredits - cost),
+            consumedCredits: current.consumedCredits + cost,
+            workspaceBusy: true
+        }));
+    }, [loadProjectState, mode, project.id, resetAgents, usage.quickRunCost, usage.teamRunCost]);
 
     useEffect(() => {
         if (collaborationEnabled || hasSnapshot || runId || initialRun || started.current) return;
@@ -557,7 +569,8 @@ export function ProjectClient({ project, mode, initialFiles, initialSnapshots, i
                     {!collaborationEnabled ? <div className="iteration-composer">
                         <label htmlFor="iteration-request" role="status" aria-live="polite">{files.length ? previewStatus : "等待首个预览"}</label>
                         <textarea id="iteration-request" value={iterationRequest} onChange={(event) => setIterationRequest(event.target.value)} placeholder="例如：添加统计区域，并将整体视觉改为温暖的杂志风格…" disabled={!files.length || Boolean(runId)} />
-                        <button onClick={submitIteration} disabled={!iterationRequest.trim() || Boolean(runId)}>开始迭代 ↗</button>
+                        <small>剩余体验点 {usage.remainingCredits} / {usage.grantedCredits} · 本模式 {mode === "team" ? usage.teamRunCost : usage.quickRunCost} 点</small>
+                        <button onClick={submitIteration} disabled={!iterationRequest.trim() || Boolean(runId) || !usage.runsEnabled || !usage.configurationValid || usage.systemBusy || usage.dailyBudgetExhausted || usage.remainingCredits < (mode === "team" ? usage.teamRunCost : usage.quickRunCost)}>开始迭代 ↗</button>
                     </div> : null}
                 </section>
                 <aside className="artifact-rail">

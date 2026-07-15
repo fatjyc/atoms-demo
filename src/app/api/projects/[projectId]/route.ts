@@ -4,6 +4,7 @@ import { deleteWorkspaceProject, findWorkspaceProject } from "@/server/repositor
 import { getWorkspaceId } from "@/server/workspace-session";
 import { parseStoredFiles } from "@/server/agents/file-protocol";
 import { classifySnapshotChanges } from "@/server/agents/snapshot-diff";
+import { getWorkspaceUsageSummary } from "@/server/guardrails/usage";
 
 export const runtime = "nodejs";
 
@@ -46,7 +47,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pro
                 ...step,
                 artifactId: latestRunArtifacts.find((item) => item.agent === step.agent)?.artifact.id
             }))
-        } : null
+        } : null,
+        usage: getWorkspaceUsageSummary(workspaceId)
     });
 }
 

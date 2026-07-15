@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 import { startGraphRun } from "@/server/agents/graph-runtime";
 import { appendProjectMessage, createDirectTeamModeTasks, createEngineerModeTasks } from "@/server/agents/collaboration-repository";
 import { getConfiguredProvider } from "@/server/agents/providers";
-import { createRun, getActiveProjectRun } from "@/server/agents/run-repository";
+import { getActiveProjectRun } from "@/server/agents/run-repository";
 import { findWorkspaceProject } from "@/server/repositories/projects";
 import { getWorkspaceId } from "@/server/workspace-session";
 import { createRunSchema } from "@/shared/schemas/project";
+import { guardrailErrorResponse, isGuardrailError } from "@/server/guardrails/errors";
+import { admitRunRequest } from "@/server/guardrails/run-admission";
 
 export const runtime = "nodejs";
 
@@ -24,8 +26,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     const provider = getConfiguredProvider();
     let runId: string;
     try {
-        runId = createRun(project.id, parsed.data.mode, parsed.data.request ?? project.initialPrompt, provider.name, provider.model);
+        runId = admitRunRequest(request, {
+            workspaceId,
+            projectId: project.id,
+            mode: parsed.data.mode,
+            request: parsed.data.request ?? project.initialPrompt,
+            provider: provider.name,
+            model: provider.model
+        });
     } catch (error) {
+        if (isGuardrailError(error)) return guardrailErrorResponse(error);
         const concurrentRun = getActiveProjectRun(project.id);
         if (concurrentRun) return NextResponse.json({ runId: concurrentRun.id }, { status: 200 });
         throw error;

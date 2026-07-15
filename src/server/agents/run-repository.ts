@@ -108,8 +108,8 @@ export function reserveProviderCall(runId: string, task: string) {
         if (!run || (["planning_failed", "completed", "failed", "cancelled"].includes(run.status) && task !== "run_summary")) {
             throw new Error("Run 已结束，不能继续调用 Provider");
         }
-        const maxCalls = positiveLimit(process.env.MAX_PROVIDER_CALLS_PER_RUN, 12);
-        const maxTokens = positiveLimit(process.env.MAX_PROVIDER_TOKENS_PER_RUN, 120_000);
+        const maxCalls = positiveLimit(process.env.MAX_PROVIDER_CALLS_PER_RUN, 8);
+        const maxTokens = positiveLimit(process.env.MAX_PROVIDER_TOKENS_PER_RUN, 50_000);
         const calls = tx.select({ value: count() }).from(runEvents).where(and(
             eq(runEvents.runId, runId),
             eq(runEvents.eventType, "provider.started")
@@ -159,7 +159,7 @@ export function recordProviderCall(input: {
         });
         const run = tx.select({ inputTokens: runs.inputTokens, outputTokens: runs.outputTokens }).from(runs).where(eq(runs.id, input.runId)).get();
         const totalTokens = (run?.inputTokens ?? 0) + (run?.outputTokens ?? 0);
-        return { totalTokens, maxTokens: positiveLimit(process.env.MAX_PROVIDER_TOKENS_PER_RUN, 120_000) };
+        return { totalTokens, maxTokens: positiveLimit(process.env.MAX_PROVIDER_TOKENS_PER_RUN, 50_000) };
     });
 }
 

@@ -11,11 +11,14 @@ import {
 import { projectCollaborationProjection } from "@/server/agents/collaboration-projection";
 import { mentionErrorMessage, parseAgentMentions } from "@/server/agents/mentions";
 import { getConfiguredProvider } from "@/server/agents/providers";
-import { createPlanningRun, createRun, getActiveProjectRun } from "@/server/agents/run-repository";
+import { getActiveProjectRun } from "@/server/agents/run-repository";
 import { isAgentCollaborationEnabled } from "@/server/features";
 import { findWorkspaceProject } from "@/server/repositories/projects";
 import { getWorkspaceId } from "@/server/workspace-session";
 import { projectMessageInputSchema } from "@/shared/schemas/collaboration";
+import { guardrailErrorResponse, isGuardrailError } from "@/server/guardrails/errors";
+import { admitRunRequest } from "@/server/guardrails/run-admission";
+import { getWorkspaceUsageSummary } from "@/server/guardrails/usage";
 
 export const runtime = "nodejs";
 
@@ -28,7 +31,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ projectId:
     if (!project) return NextResponse.json({ error: "项目不存在" }, { status: 404 });
     const collaboration = getProjectCollaboration(project.id, workspaceId);
     if (!collaboration) return NextResponse.json({ error: "项目会话不存在" }, { status: 404 });
-    return NextResponse.json(projectCollaborationProjection(collaboration));
+    return NextResponse.json({ ...projectCollaborationProjection(collaboration), usage: getWorkspaceUsageSummary(workspaceId) });
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ projectId: string }> }) {
@@ -65,10 +68,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     const provider = getConfiguredProvider();
     let runId: string;
     try {
-        runId = parsed.data.mode === "team"
-            ? createPlanningRun(project.id, parsed.data.content, provider.name, provider.model)
-            : createRun(project.id, "quick", parsed.data.content, provider.name, provider.model);
+        runId = admitRunRequest(request, {
+            workspaceId,
+            projectId: project.id,
+            mode: parsed.data.mode,
+            request: parsed.data.content,
+            provider: provider.name,
+            model: provider.model,
+            planning: parsed.data.mode === "team"
+        });
     } catch (error) {
+        if (isGuardrailError(error)) {
+            const queuedMessage = queueProjectMessage(appended.message.id, workspaceId) ?? appended.message;
+            return guardrailErrorResponse(error, { queued: true, messageId: queuedMessage.id });
+        }
         const concurrentRun = getActiveProjectRun(project.id);
         if (!concurrentRun) throw error;
         const queuedMessage = queueProjectMessage(appended.message.id, workspaceId) ?? appended.message;
