@@ -13,6 +13,24 @@ curl --fail http://127.0.0.1:3000/api/health
 
 应用使用 Next.js Standalone 输出，容器内以非 Root `nextjs` 用户运行。数据库位于 `/app/data/atoms-demo.db`，由 `atoms-demo-data` 命名卷持久化。首次访问数据库时自动执行 Drizzle Migration。
 
+## GitHub Actions 镜像发布
+
+推送 `main` 后，`.github/workflows/container-image.yml` 会构建 `linux/amd64` 镜像并发布到：
+
+```text
+ghcr.io/fatjyc/atoms-demo:latest
+ghcr.io/fatjyc/atoms-demo:sha-<commit>
+```
+
+服务器不需要安装 Node.js 或执行镜像构建，只需配置 `APP_IMAGE` 并拉取：
+
+```bash
+docker compose pull app
+docker compose up -d --no-build --force-recreate app
+```
+
+仓库和 GHCR Package 保持私有时，服务器需要使用仅具备 `read:packages` 权限的 Token 登录 `ghcr.io`。不要把个人全权限 Token 写入 `.env` 或仓库。
+
 ## 持久化验收
 
 1. 启动 Compose 并注册测试账号。
