@@ -65,7 +65,7 @@
 
 记录日期：2026-07-15
 
-- 新增 `open`、`allowlist`、`closed` 注册模式，精确邮箱白名单为空或配置无效时失败关闭。
+- 新增 `open`、`allowlist`、`closed` 注册模式，支持精确邮箱和受控 `prefix*@example.com` 规则；白名单为空或规则配置无效时失败关闭。
 - 新增 Workspace 体验点账户、不可变用量账本和来源限速桶，并验证空库与现有本地数据库 Migration。
 - 所有生产 Run 创建入口统一经过事务化 Admission，覆盖额度、Workspace/全站并发、UTC 每日预算、来源限速和运行开关。
 - `pnpm typecheck`：通过。

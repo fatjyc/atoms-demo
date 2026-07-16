@@ -4,6 +4,7 @@ export type RateLimitAction = "register" | "login" | "run";
 export interface GuardrailConfig {
     registrationMode: RegistrationMode;
     registrationAllowedEmails: ReadonlySet<string>;
+    registrationAllowedEmailPatterns: readonly string[];
     registrationValid: boolean;
     runsEnabled: boolean;
     runConfigValid: boolean;
@@ -29,6 +30,30 @@ export function parseRegistrationAllowlist(value: string | undefined): ReadonlyS
         .split(/[,\n]/)
         .map(normalizeRegistrationEmail)
         .filter(Boolean));
+}
+
+function registrationPatternValues(value: string | undefined): string[] {
+    return (value ?? "")
+        .split(/[,\n]/)
+        .map(normalizeRegistrationEmail)
+        .filter(Boolean);
+}
+
+export function isRegistrationEmailPattern(value: string): boolean {
+    return /^[a-z0-9.!#$%&'+/=?^_`{|}~-]+\*@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(normalizeRegistrationEmail(value));
+}
+
+export function parseRegistrationEmailPatterns(value: string | undefined): readonly string[] {
+    return registrationPatternValues(value).filter(isRegistrationEmailPattern);
+}
+
+export function matchesRegistrationEmailPattern(email: string, pattern: string): boolean {
+    const normalizedEmail = normalizeRegistrationEmail(email);
+    const normalizedPattern = normalizeRegistrationEmail(pattern);
+    const wildcardIndex = normalizedPattern.indexOf("*");
+    if (wildcardIndex < 1 || !isRegistrationEmailPattern(normalizedPattern)) return false;
+    return normalizedEmail.startsWith(normalizedPattern.slice(0, wildcardIndex))
+        && normalizedEmail.endsWith(normalizedPattern.slice(wildcardIndex + 1));
 }
 
 function positiveInteger(value: string | undefined, fallback: number, name: string, errors: string[]): number {
@@ -58,8 +83,15 @@ export function getGuardrailConfig(env: NodeJS.ProcessEnv = process.env): Guardr
     if (registrationMode !== rawMode) errors.push("REGISTRATION_MODE 配置无效");
 
     const registrationAllowedEmails = parseRegistrationAllowlist(env.REGISTRATION_ALLOWED_EMAILS);
-    const registrationValid = registrationMode !== "allowlist" || registrationAllowedEmails.size > 0;
-    if (!registrationValid) errors.push("allowlist 模式必须配置至少一个邮箱");
+    const rawRegistrationPatterns = registrationPatternValues(env.REGISTRATION_ALLOWED_EMAIL_PATTERNS);
+    const registrationAllowedEmailPatterns = parseRegistrationEmailPatterns(env.REGISTRATION_ALLOWED_EMAIL_PATTERNS);
+    const registrationPatternsValid = rawRegistrationPatterns.length === registrationAllowedEmailPatterns.length;
+    if (!registrationPatternsValid) errors.push("REGISTRATION_ALLOWED_EMAIL_PATTERNS 仅支持 prefix*@example.com 格式");
+    const registrationValid = registrationMode !== "allowlist"
+        || (registrationPatternsValid && (registrationAllowedEmails.size > 0 || registrationAllowedEmailPatterns.length > 0));
+    if (registrationMode === "allowlist" && registrationAllowedEmails.size === 0 && registrationAllowedEmailPatterns.length === 0) {
+        errors.push("allowlist 模式必须配置至少一个邮箱或邮箱规则");
+    }
 
     const runErrorsBefore = errors.length;
     const runsEnabled = booleanValue(env.RUNS_ENABLED, true, "RUNS_ENABLED", errors);
@@ -95,6 +127,7 @@ export function getGuardrailConfig(env: NodeJS.ProcessEnv = process.env): Guardr
     return {
         registrationMode,
         registrationAllowedEmails,
+        registrationAllowedEmailPatterns,
         registrationValid,
         runsEnabled,
         runConfigValid,

@@ -61,6 +61,7 @@ AI_BASE_URL=https://可选的统一模型网关
 LANGSMITH_TRACING=false
 REGISTRATION_MODE=allowlist
 REGISTRATION_ALLOWED_EMAILS=受邀邮箱一,受邀邮箱二
+REGISTRATION_ALLOWED_EMAIL_PATTERNS=test*@example.com
 RUNS_ENABLED=true
 DEMO_CREDITS_PER_WORKSPACE=3
 DEMO_QUICK_RUN_COST=1
@@ -68,7 +69,7 @@ DEMO_TEAM_RUN_COST=2
 MAX_ACTIVE_RUNS_PER_WORKSPACE=1
 MAX_ACTIVE_RUNS_GLOBAL=2
 MAX_DAILY_RUN_CREDITS=30
-REGISTRATION_RATE_LIMIT=3
+REGISTRATION_RATE_LIMIT=30
 REGISTRATION_RATE_WINDOW_SECONDS=3600
 LOGIN_RATE_LIMIT=10
 LOGIN_RATE_WINDOW_SECONDS=600
@@ -93,10 +94,10 @@ LangSmith 默认关闭。测试环境需要同时提供 `LANGSMITH_TRACING=true`
 `REGISTRATION_MODE` 支持以下值：
 
 - `open`：允许任意符合格式的邮箱注册，仍执行来源限速。
-- `allowlist`：仅允许 `REGISTRATION_ALLOWED_EMAILS` 中的精确邮箱注册，生产环境推荐使用。
+- `allowlist`：允许 `REGISTRATION_ALLOWED_EMAILS` 中的精确邮箱，以及 `REGISTRATION_ALLOWED_EMAIL_PATTERNS` 中的受控前缀规则，生产环境推荐使用。
 - `closed`：关闭新注册，既有账号仍可登录。
 
-白名单使用逗号或换行分隔，服务端会统一去除首尾空格并转为小写。白名单为空、注册模式无效或安全数字配置不合法时，相应高成本入口会失败关闭，不会自动回退为开放模式。
+白名单使用逗号或换行分隔，服务端会统一去除首尾空格并转为小写。邮箱规则只接受 `prefix*@example.com` 格式，要求固定非空前缀和固定域名，不接受任意正则表达式或 `*@example.com`。白名单和规则均为空、规则无效、注册模式无效或安全数字配置不合法时，相应高成本入口会失败关闭，不会自动回退为开放模式。
 
 每个 Workspace 默认获得 3 个体验点，工程师模式消耗 1 点，开发团队模式消耗 2 点。点数不会自动恢复；计划审批、Validation、Repair 和 Checkpoint Resume 属于原 Run，不重复扣点。需要补充额度时应先备份数据库并由维护者审计调整，当前版本不提供公开管理入口。
 

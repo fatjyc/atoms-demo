@@ -12,7 +12,7 @@
 ## 2. 注册与账号
 
 - [ ] 设置 `REGISTRATION_MODE=allowlist`。
-- [ ] 在 `REGISTRATION_ALLOWED_EMAILS` 中仅填写本次受邀评审和维护者的精确邮箱。
+- [ ] 在 `REGISTRATION_ALLOWED_EMAILS` 中填写受邀评审和维护者的精确邮箱；需要批量测试账号时，使用 `REGISTRATION_ALLOWED_EMAIL_PATTERNS=prefix*@example.com`，不要使用空前缀通配规则。
 - [ ] 验证白名单邮箱可注册，大小写和首尾空格会正确规范化。
 - [ ] 验证非白名单邮箱被明确拒绝，响应与页面不泄露完整白名单。
 - [ ] 验证切换为 `REGISTRATION_MODE=closed` 后新注册关闭，但既有账号仍可登录。

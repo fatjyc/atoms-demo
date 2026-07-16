@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { getGuardrailConfig, normalizeRegistrationEmail, parseRegistrationAllowlist, publicRegistrationMode } from "../src/server/guardrails/config";
+import {
+    getGuardrailConfig,
+    matchesRegistrationEmailPattern,
+    normalizeRegistrationEmail,
+    parseRegistrationAllowlist,
+    parseRegistrationEmailPatterns,
+    publicRegistrationMode
+} from "../src/server/guardrails/config";
 
 const originalEnvironment = { ...process.env };
 
@@ -25,6 +32,14 @@ describe("公开 Demo Guardrail 配置", () => {
         expect(publicRegistrationMode({ NODE_ENV: "test", REGISTRATION_MODE: "unexpected" } as NodeJS.ProcessEnv)).toBe("closed");
     });
 
+    test("邮箱规则只接受固定前缀和固定域名", () => {
+        expect(parseRegistrationEmailPatterns(" test*@example.com, *@example.com, test*example.com ")).toEqual(["test*@example.com"]);
+        expect(matchesRegistrationEmailPattern("test@example.com", "test*@example.com")).toBe(true);
+        expect(matchesRegistrationEmailPattern("test-reviewer@example.com", "test*@example.com")).toBe(true);
+        expect(matchesRegistrationEmailPattern("reviewer@example.com", "test*@example.com")).toBe(false);
+        expect(matchesRegistrationEmailPattern("test@other.example", "test*@example.com")).toBe(false);
+    });
+
     test("合法白名单不向公开配置投影邮箱", () => {
         const config = getGuardrailConfig({
             REGISTRATION_MODE: "allowlist",
@@ -48,6 +63,26 @@ describe("公开 Demo Guardrail 配置", () => {
         expect(() => assertRegistrationAllowed("other@example.com")).toThrow("该邮箱暂未获得体验资格");
         process.env.REGISTRATION_MODE = "closed";
         expect(() => assertRegistrationAllowed("reviewer@example.com")).toThrow("当前暂不开放新注册");
+    });
+
+    test("allowlist 支持受控邮箱前缀规则", async () => {
+        process.env.REGISTRATION_MODE = "allowlist";
+        process.env.REGISTRATION_ALLOWED_EMAILS = "";
+        process.env.REGISTRATION_ALLOWED_EMAIL_PATTERNS = "test*@example.com";
+        const { assertRegistrationAllowed } = await import("../src/server/guardrails/registration");
+        expect(() => assertRegistrationAllowed("test@example.com")).not.toThrow();
+        expect(() => assertRegistrationAllowed("test-reviewer@example.com")).not.toThrow();
+        expect(() => assertRegistrationAllowed("reviewer@example.com")).toThrow("该邮箱暂未获得体验资格");
+    });
+
+    test("无效邮箱规则会让 allowlist 失败关闭", () => {
+        const config = getGuardrailConfig({
+            REGISTRATION_MODE: "allowlist",
+            REGISTRATION_ALLOWED_EMAIL_PATTERNS: "*@example.com",
+            NODE_ENV: "test"
+        } as NodeJS.ProcessEnv);
+        expect(config.registrationValid).toBe(false);
+        expect(config.errors).toContain("REGISTRATION_ALLOWED_EMAIL_PATTERNS 仅支持 prefix*@example.com 格式");
     });
 
     test("无效额度、并发或布尔配置会关闭 Run 准入", () => {
